@@ -48,7 +48,10 @@ make_canvas_url <- function(...) {
 }
 
 #' @importFrom httr GET POST PUT HEAD DELETE
-canvas_query <- function(urlx, args = NULL, type = "GET", retry_429 = 0, encode = NULL) {
+# `check = FALSE` returns an error response instead of stopping, so callers can
+# report the error details in Canvas's response body.
+canvas_query <- function(urlx, args = NULL, type = "GET", retry_429 = 0, encode = NULL,
+                         check = TRUE) {
 
   args <- sc(args)
   resp_fun_args <- list(url = urlx,
@@ -71,12 +74,43 @@ canvas_query <- function(urlx, args = NULL, type = "GET", retry_429 = 0, encode 
     .rcanvas_sleep(if (length(wait) == 1 && is.finite(wait) && wait >= 0) wait else 2^attempt)
   }
 
-  httr::stop_for_status(resp)
+  if (isTRUE(check)) httr::stop_for_status(resp)
   resp
 
 }
 
 .rcanvas_sleep <- function(seconds) Sys.sleep(seconds)
+
+# Collect the human-readable messages from a Canvas error body. Canvas uses
+# both `{"errors": [{"message": ...}]}` and, for validation failures,
+# `{"errors": {"field": [{"attribute": "field", "message": ...}]}}`.
+canvas_error_messages <- function(response) {
+  body <- tryCatch(
+    jsonlite::fromJSON(httr::content(response, as = "text", encoding = "UTF-8"),
+                       simplifyVector = FALSE),
+    error = function(e) NULL
+  )
+  errors <- if (is.list(body)) body$errors else NULL
+  if (is.null(errors)) {
+    if (is.list(body) && !is.null(body$message)) return(as.character(body$message))
+    return(character())
+  }
+  if (is.character(errors)) return(errors)
+  fields <- names(errors)
+  purrr::imap(errors, function(entry, field) {
+    entries <- if (!is.null(entry$message)) list(entry) else entry
+    purrr::map_chr(entries, function(e) {
+      text <- if (is.list(e)) as.character(e$message %||% e$type %||% "") else as.character(e)
+      attribute <- if (is.list(e) && !is.null(e$attribute)) e$attribute else
+        if (!is.null(fields) && nzchar(field)) field else NULL
+      if (is.null(attribute) || grepl(attribute, text, fixed = TRUE)) text
+      else stringr::str_c(attribute, ": ", text)
+    })
+  }) %>%
+    unlist(use.names = FALSE)
+}
+
+`%||%` <- function(x, y) if (is.null(x)) y else x
 
 iter_args_list <- function(x, label) {
   ln <- list()

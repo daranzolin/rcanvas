@@ -130,3 +130,91 @@ delete_assignments <- function(course_id, assignment_ids, dry_run = TRUE) {
 
   invisible(data.frame(assignment_id = assignment_ids, status = status))
 }
+
+#' Update an assignment
+#'
+#' Changes an explicit, limited set of assignment fields with
+#' \code{PUT /courses/:course_id/assignments/:id}. Only non-NULL fields are
+#' sent, so omitted fields remain unchanged; logical \code{FALSE} values are
+#' sent. To clear a date, pass an empty string. This function does not change
+#' grades or submissions.
+#'
+#' Canvas validates the assignment as a whole. For example, a \code{due_at}
+#' outside the \code{unlock_at}/\code{lock_at} window is rejected with HTTP
+#' 400 and the message "must be between availability dates", even if only
+#' the availability dates were sent. Such validation errors are raised with
+#' Canvas's own messages. For a classic quiz, this endpoint (using the quiz's
+#' \code{assignment_id}) surfaces errors that \code{\link{update_quiz_settings}}
+#' can silently ignore.
+#'
+#' @param course_id A valid course id.
+#' @param assignment_id A valid assignment id.
+#' @param name Assignment name.
+#' @param due_at ISO 8601 due date.
+#' @param unlock_at ISO 8601 date when the assignment becomes available.
+#' @param lock_at ISO 8601 date when the assignment locks.
+#' @param published Whether the assignment is published.
+#' @param points_possible Maximum points.
+#' @param omit_from_final_grade Whether the assignment is left out of the
+#' final grade.
+#' @param description Description as text or HTML.
+#' @param notify_of_update Whether Canvas notifies students of the change.
+#' @param assignment_group_id Assignment group to move the assignment to.
+#'
+#' @return The updated assignment, parsed from Canvas's response, invisibly.
+#' Compare its fields with what you sent to confirm the change.
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' update_assignment(20, 12345, due_at = "2026-12-14T05:59:00Z")
+#' update_assignment(20, 12345, unlock_at = "", lock_at = "")
+#' }
+update_assignment <- function(course_id, assignment_id, name = NULL,
+                              due_at = NULL, unlock_at = NULL, lock_at = NULL,
+                              published = NULL, points_possible = NULL,
+                              omit_from_final_grade = NULL,
+                              description = NULL, notify_of_update = NULL,
+                              assignment_group_id = NULL) {
+  stopifnot(length(course_id) == 1, length(assignment_id) == 1)
+
+  args <- list(
+    name = name,
+    due_at = due_at,
+    unlock_at = unlock_at,
+    lock_at = lock_at,
+    published = published,
+    points_possible = points_possible,
+    omit_from_final_grade = omit_from_final_grade,
+    description = description,
+    notify_of_update = notify_of_update,
+    assignment_group_id = assignment_group_id
+  ) %>%
+    purrr::discard(is.null)
+  if (length(args) == 0) {
+    stop("Provide at least one assignment field to update.", call. = FALSE)
+  }
+  if (any(lengths(args) != 1)) {
+    stop("Each assignment field must be a single value.", call. = FALSE)
+  }
+  names(args) <- stringr::str_c("assignment[", names(args), "]")
+
+  url <- make_canvas_url("courses", course_id, "assignments", assignment_id)
+  resp <- canvas_query(url, args, "PUT", check = FALSE)
+  status <- httr::status_code(resp)
+  if (status >= 400) {
+    errors <- canvas_error_messages(resp)
+    stop(stringr::str_c(
+      "Canvas rejected the update to assignment ", assignment_id,
+      " in course ", course_id, " (HTTP ", status, ")",
+      if (length(errors) > 0) {
+        stringr::str_c(": ", stringr::str_c(errors, collapse = "; "))
+      } else ""
+    ), call. = FALSE)
+  }
+
+  message(stringr::str_c(
+    "Assignment ", assignment_id, " updated in course ", course_id
+  ))
+  invisible(parse_canvas_json(resp))
+}

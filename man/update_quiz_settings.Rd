@@ -102,6 +102,14 @@ Only non-NULL fields are sent to Canvas, so omitted settings remain
 unchanged. Boolean values such as \code{FALSE} are preserved. To clear a
 date or access code, pass an empty string.
 }
+\details{
+Canvas can answer HTTP 200 without saving every requested change. For
+example, new \code{unlock_at}/\code{lock_at} values that would leave the
+existing \code{due_at} outside the availability window are silently
+ignored. Re-read the quiz (for example with \code{\link{get_quiz}}) to confirm
+date changes, or change dates through the quiz's assignment with
+\code{\link{update_assignment}}, which reports the validation error.
+}
 \examples{
 \dontrun{
 update_quiz_settings(20, 123, shuffle_answers = TRUE)
