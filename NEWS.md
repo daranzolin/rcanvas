@@ -1,5 +1,16 @@
 # rcanvas 0.9.3
 
+* `create_conversation()` verification now waits `verify_delay` seconds
+  (default 5) before re-reading the stored conversation, and re-reads it
+  `verify_reads` times (default 3). Canvas can finalize participants after
+  the POST returns, so an immediate read could list everyone while a
+  recipient was dropped moments later. A recipient missing on any read is
+  repaired (group conversations) or warned about, and a repair is re-verified
+  the same way. Verification now takes about 15 seconds by default; pass
+  `verify_delay = 0` to read without waiting. The documentation now states
+  that the return value is always a list of conversations
+  (`result[[1]]$id`, not `result$id`).
+
 * Add `get_course_submissions()` with course-wide paging, assignment/student
   filters, and submitted/graded-since timestamps. `get_course_gradebook()` now
   supports incremental refresh from a saved snapshot, with separate submission

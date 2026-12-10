@@ -171,7 +171,8 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' return a successful response, even one whose body lists every recipient,
 #' while silently leaving a recipient out. Verification therefore re-reads
 #' each created conversation with [get_conversation()] (without marking it
-#' read) and requires every expected id in its `participants` and, when
+#' read), after a delay and more than once (see `verify_delay` and
+#' `verify_reads`), and on every read requires every expected id in its `participants` and, when
 #' messages are returned, in the original message's `participating_user_ids`.
 #' The POST response is not trusted. Verification is skipped for
 #' `mode = "async"`, which returns no conversation, and does not apply to UUID
@@ -179,15 +180,27 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' @param repair Whether a group conversation that is missing recipients should
 #' have them added to the same conversation with
 #' [add_conversation_recipients()], rather than leaving them out. The
-#' conversation is then re-read; if anyone is still missing, an error names
-#' the missing ids and the conversation id. Private conversations cannot be
-#' repaired this way; missing recipients, or any when `repair = FALSE`,
-#' produce a warning.
+#' conversation is then verified again, with the same delay and number of
+#' reads; if anyone is still missing, an error names the missing ids and the
+#' conversation id. Private conversations cannot be repaired this way; missing
+#' recipients, or any when `repair = FALSE`, produce a warning.
+#' @param verify_delay Seconds to wait before each verification read. Canvas
+#' can finalize participants after the POST returns, so a read made at once
+#' may still list a recipient who is dropped moments later (observed
+#' 2026-12-10). Defaults to 5. Use 0 to read without waiting.
+#' @param verify_reads How many times to re-read the stored conversation,
+#' `verify_delay` seconds apart. A recipient missing on any read counts as
+#' missing. Defaults to 3, so verification takes about
+#' `verify_delay * verify_reads` seconds (15 by default), and twice that after
+#' a repair.
 #'
-#' @return Invisibly, the conversation or conversations. With verification,
-#' these are the stored conversations as re-read with [get_conversation()]
-#' (after any repair); otherwise they are parsed from the Canvas POST
-#' response.
+#' @return Invisibly, a **list of conversations**, one element per
+#' conversation Canvas created, even when there is only one (a group
+#' conversation, or a single recipient). Use `result[[1]]$id` for the id of a
+#' single conversation; `result$id` is `NULL`. With verification, the elements
+#' are the stored conversations from the last [get_conversation()] read (after
+#' any repair); otherwise they are parsed from the Canvas POST response. With
+#' `mode = "async"`, Canvas returns no conversations.
 #' @md
 #' @export
 #'
@@ -206,7 +219,9 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
                                 force_new = FALSE,
                                 mode = "sync",
                                 verify = TRUE,
-                                repair = TRUE) {
+                                repair = TRUE,
+                                verify_delay = 5,
+                                verify_reads = 3) {
   if (length(recipient_ids) == 0) {
     stop("Provide at least one recipient id.", call. = FALSE)
   }
@@ -217,6 +232,17 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
   }
   if (!mode %in% c("sync", "async")) {
     stop("`mode` must be either 'sync' or 'async'.", call. = FALSE)
+  }
+  if (!is.numeric(verify_delay) || length(verify_delay) != 1 ||
+      is.na(verify_delay) || verify_delay < 0) {
+    stop("`verify_delay` must be a single non-negative number of seconds.",
+         call. = FALSE)
+  }
+  if (!is.numeric(verify_reads) || length(verify_reads) != 1 ||
+      is.na(verify_reads) || verify_reads < 1 ||
+      verify_reads != round(verify_reads)) {
+    stop("`verify_reads` must be a single whole number of at least 1.",
+         call. = FALSE)
   }
 
   args <- c(
@@ -240,15 +266,26 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
   expected <- unique(expected[stringr::str_detect(expected, "^[0-9]+$")])
   if (length(expected) == 0) return(invisible(conversations))
 
-  # The POST response can list recipients that Canvas did not store
-  # (observed 2026-12-10), so verify against a fresh read of each conversation.
+  # The POST response can list recipients that Canvas did not store, and the
+  # stored participants can change shortly after the POST (both observed
+  # 2026-12-10), so verify against several delayed reads of each conversation.
   conversation_ids <- purrr::map(conversations, "id") %>%
     unlist(use.names = FALSE)
-  read_stored <- function() {
-    purrr::map(conversation_ids, get_conversation, auto_mark_as_read = FALSE)
+  # Read `verify_reads` times, `verify_delay` seconds apart, stopping at the
+  # first read that is missing anyone.
+  verify_stored <- function() {
+    for (i in seq_len(verify_reads)) {
+      if (verify_delay > 0) .rcanvas_sleep(verify_delay)
+      conversations <- purrr::map(conversation_ids, get_conversation,
+                                  auto_mark_as_read = FALSE)
+      missing <- missing_recipients(conversations, expected)
+      if (length(missing) > 0) break
+    }
+    list(conversations = conversations, missing = missing)
   }
-  conversations <- read_stored()
-  missing <- missing_recipients(conversations, expected)
+  verified <- verify_stored()
+  conversations <- verified$conversations
+  missing <- verified$missing
   if (length(missing) == 0) return(invisible(conversations))
 
   if (isTRUE(group_conversation) && isTRUE(repair) &&
@@ -259,8 +296,9 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
       " out of conversation ", conversation_id, "; adding them to it."
     ))
     add_conversation_recipients(conversation_id, missing)
-    conversations <- read_stored()
-    missing <- missing_recipients(conversations, expected)
+    verified <- verify_stored()
+    conversations <- verified$conversations
+    missing <- verified$missing
     if (length(missing) > 0) {
       stop(stringr::str_c(
         "Recipient(s) ", stringr::str_c(missing, collapse = ", "),

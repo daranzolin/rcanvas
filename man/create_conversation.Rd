@@ -13,7 +13,9 @@ create_conversation(
   force_new = FALSE,
   mode = "sync",
   verify = TRUE,
-  repair = TRUE
+  repair = TRUE,
+  verify_delay = 5,
+  verify_reads = 3
 )
 }
 \arguments{
@@ -43,7 +45,8 @@ asynchronously.}
 return a successful response, even one whose body lists every recipient,
 while silently leaving a recipient out. Verification therefore re-reads
 each created conversation with \code{\link[=get_conversation]{get_conversation()}} (without marking it
-read) and requires every expected id in its \code{participants} and, when
+read), after a delay and more than once (see \code{verify_delay} and
+\code{verify_reads}), and on every read requires every expected id in its \code{participants} and, when
 messages are returned, in the original message's \code{participating_user_ids}.
 The POST response is not trusted. Verification is skipped for
 \code{mode = "async"}, which returns no conversation, and does not apply to UUID
@@ -52,16 +55,30 @@ or context-code recipients.}
 \item{repair}{Whether a group conversation that is missing recipients should
 have them added to the same conversation with
 \code{\link[=add_conversation_recipients]{add_conversation_recipients()}}, rather than leaving them out. The
-conversation is then re-read; if anyone is still missing, an error names
-the missing ids and the conversation id. Private conversations cannot be
-repaired this way; missing recipients, or any when \code{repair = FALSE},
-produce a warning.}
+conversation is then verified again, with the same delay and number of
+reads; if anyone is still missing, an error names the missing ids and the
+conversation id. Private conversations cannot be repaired this way; missing
+recipients, or any when \code{repair = FALSE}, produce a warning.}
+
+\item{verify_delay}{Seconds to wait before each verification read. Canvas
+can finalize participants after the POST returns, so a read made at once
+may still list a recipient who is dropped moments later (observed
+2026-12-10). Defaults to 5. Use 0 to read without waiting.}
+
+\item{verify_reads}{How many times to re-read the stored conversation,
+\code{verify_delay} seconds apart. A recipient missing on any read counts as
+missing. Defaults to 3, so verification takes about
+\code{verify_delay * verify_reads} seconds (15 by default), and twice that after
+a repair.}
 }
 \value{
-Invisibly, the conversation or conversations. With verification,
-these are the stored conversations as re-read with \code{\link[=get_conversation]{get_conversation()}}
-(after any repair); otherwise they are parsed from the Canvas POST
-response.
+Invisibly, a \strong{list of conversations}, one element per
+conversation Canvas created, even when there is only one (a group
+conversation, or a single recipient). Use \code{result[[1]]$id} for the id of a
+single conversation; \code{result$id} is \code{NULL}. With verification, the elements
+are the stored conversations from the last \code{\link[=get_conversation]{get_conversation()}} read (after
+any repair); otherwise they are parsed from the Canvas POST response. With
+\code{mode = "async"}, Canvas returns no conversations.
 }
 \description{
 Create a Canvas Inbox conversation

@@ -175,12 +175,19 @@ test_that("conversation helpers validate arguments", {
 # (observed 2026-09-27 with an actively enrolled, messageable student), and
 # the POST body can even list a recipient that the stored conversation lacks
 # (observed 2026-12-10). Verification therefore re-reads the conversation.
-# `stored` is a list of successive GET conversation results.
+# Canvas can also drop a participant moments after a read showed everyone
+# (observed 2026-12-10), so verification waits and reads several times.
+# `stored` is a list of successive GET conversation results; the last one
+# repeats. Sleeps are recorded in `request$sleeps`, never taken.
 mock_conversation_api <- function(request, created, stored = list(),
                                    added = NULL) {
   request$calls <- list()
   request$reads <- 0
+  request$sleeps <- numeric()
   list(
+    .rcanvas_sleep = function(seconds) {
+      request$sleeps <- c(request$sleeps, seconds)
+    },
     make_canvas_url = function(...) {
       stringr::str_c(c("https://canvas.example.edu/api/v1", ...),
                      collapse = "/")
@@ -223,11 +230,13 @@ test_that("create_conversation verifies the stored conversation without repair w
                                 group_conversation = TRUE)
 
   expect_identical(result, list(stored))
-  expect_length(request$calls, 2)
-  read <- request$calls[[2]]
-  expect_identical(read$type, "GET")
-  expect_match(read$url, "conversations/5$")
-  expect_identical(read$args$auto_mark_as_read, FALSE)
+  expect_length(request$calls, 4)
+  for (read in request$calls[2:4]) {
+    expect_identical(read$type, "GET")
+    expect_match(read$url, "conversations/5$")
+    expect_identical(read$args$auto_mark_as_read, FALSE)
+  }
+  expect_identical(request$sleeps, c(5, 5, 5))
   expect_false(any(grepl("add_recipients",
                          purrr::map_chr(request$calls, "url"))))
 })
@@ -251,7 +260,7 @@ test_that("create_conversation repairs a recipient the POST response listed but 
   )
 
   expect_identical(result, list(after))
-  expect_length(request$calls, 4)
+  expect_length(request$calls, 6)
   expect_identical(request$calls[[1]]$type, "POST")
   expect_match(request$calls[[2]]$url, "conversations/5$")
   repair <- request$calls[[3]]
@@ -259,8 +268,12 @@ test_that("create_conversation repairs a recipient the POST response listed but 
   expect_match(repair$url, "conversations/5/add_recipients$")
   expect_equal(unlist(repair$args[names(repair$args) == "recipients[]"],
                       use.names = FALSE), "17")
-  expect_match(request$calls[[4]]$url, "conversations/5$")
-  expect_identical(request$calls[[4]]$type, "GET")
+  for (read in request$calls[4:6]) {
+    expect_match(read$url, "conversations/5$")
+    expect_identical(read$type, "GET")
+  }
+  # One delayed read found the gap; the repair was re-verified with 3 more.
+  expect_identical(request$sleeps, rep(5, 4))
 })
 
 test_that("create_conversation requires recipients on the original message", {
@@ -282,7 +295,7 @@ test_that("create_conversation requires recipients on the original message", {
     "left recipient\\(s\\) 17"
   )
   expect_identical(result, list(after))
-  expect_length(request$calls, 4)
+  expect_length(request$calls, 6)
 })
 
 test_that("create_conversation errors when a repair does not take", {
@@ -333,13 +346,15 @@ test_that("create_conversation verifies each private conversation", {
   request <- new.env(parent = emptyenv())
   created <- list(list(id = 5), list(id = 6))
   do.call(local_mocked_bindings,
-          c(mock_conversation_api(request, created, list(
+          c(mock_conversation_api(request, created, rep(list(
             stored_conversation(c(60912, 17), id = 5),
             stored_conversation(c(60912, 18), id = 6)
-          )), .package = "rcanvas"))
+          ), 3)), .package = "rcanvas"))
 
-  expect_silent(create_conversation(c(17, 18), "Hi", "Hello"))
-  expect_length(request$calls, 3)
+  expect_silent(create_conversation(c(17, 18), "Hi", "Hello",
+                                    verify_delay = 0))
+  expect_length(request$calls, 7)
+  expect_length(request$sleeps, 0)
   expect_match(request$calls[[2]]$url, "conversations/5$")
   expect_match(request$calls[[3]]$url, "conversations/6$")
 })
@@ -365,7 +380,7 @@ test_that("create_conversation only verifies numeric user ids", {
 
   expect_silent(create_conversation(c("course_20_students", 18), "Hi",
                                     "Hello", group_conversation = TRUE))
-  expect_length(request$calls, 2)
+  expect_length(request$calls, 4)
 
   request2 <- new.env(parent = emptyenv())
   do.call(local_mocked_bindings,
@@ -403,5 +418,104 @@ test_that("create_conversation counts the sender, whom Canvas omits from audienc
 
   expect_silent(create_conversation(60912, "Hi", "Hello",
                                     group_conversation = TRUE))
+  expect_length(request$calls, 4)
+})
+
+test_that("create_conversation repairs a recipient dropped after a read that showed everyone", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5, audience = list(99491, 111481)))
+  everyone <- stored_conversation(c(60912, 99491, 111481))
+  dropped <- stored_conversation(c(60912, 99491))
+  repaired <- stored_conversation(c(60912, 99491, 111481))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created,
+                                  list(everyone, dropped, repaired)),
+            .package = "rcanvas"))
+
+  expect_message(
+    result <- create_conversation(c(99491, 111481), "Hi", "Hello",
+                                  course_id = 36408,
+                                  group_conversation = TRUE),
+    "left recipient\\(s\\) 111481 out of conversation 5"
+  )
+
+  expect_identical(result, list(repaired))
+  types <- purrr::map_chr(request$calls, "type")
+  urls <- purrr::map_chr(request$calls, "url")
+  # POST, read (everyone), read (TA dropped), repair, then 3 verifying reads.
+  expect_identical(types, c("POST", "GET", "GET", "POST", "GET", "GET", "GET"))
+  expect_match(urls[[4]], "conversations/5/add_recipients$")
+  expect_equal(unlist(request$calls[[4]]$args, use.names = FALSE), "111481")
+  expect_identical(request$sleeps, rep(5, 5))
+})
+
+test_that("create_conversation errors when a recipient drops after the repair", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5, audience = list(17, 18)))
+  full <- stored_conversation(c(60912, 17, 18))
+  dropped <- stored_conversation(c(60912, 17))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created,
+                                  list(dropped, full, dropped)),
+            .package = "rcanvas"))
+
+  expect_error(
+    suppressMessages(create_conversation(c(17, 18), "Hi", "Hello",
+                                         group_conversation = TRUE,
+                                         verify_delay = 0)),
+    "Recipient\\(s\\) 18 are still missing from conversation 5"
+  )
+  expect_length(request$sleeps, 0)
+})
+
+test_that("create_conversation warns when a private recipient drops on a later read", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5, audience = list(17)))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created, list(
+            stored_conversation(c(60912, 17)),
+            stored_conversation(60912)
+          )), .package = "rcanvas"))
+
+  expect_warning(create_conversation(17, "Hi", "Hello", verify_delay = 2,
+                                     verify_reads = 2),
+                 "did not include recipient\\(s\\) 17")
+  expect_length(request$calls, 3)
+  expect_identical(request$sleeps, c(2, 2))
+})
+
+test_that("create_conversation honours verify_reads and validates the polling arguments", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created,
+                                  list(stored_conversation(c(60912, 17)))),
+            .package = "rcanvas"))
+
+  expect_silent(create_conversation(17, "Hi", "Hello", verify_delay = 0,
+                                    verify_reads = 1))
   expect_length(request$calls, 2)
+
+  expect_error(create_conversation(17, body = "Hi", verify_delay = -1),
+               "verify_delay")
+  expect_error(create_conversation(17, body = "Hi", verify_delay = c(1, 2)),
+               "verify_delay")
+  expect_error(create_conversation(17, body = "Hi", verify_reads = 0),
+               "verify_reads")
+  expect_error(create_conversation(17, body = "Hi", verify_reads = 1.5),
+               "verify_reads")
+})
+
+test_that("create_conversation returns a list of conversations, not one conversation", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created,
+                                  list(stored_conversation(c(60912, 17, 18)))),
+            .package = "rcanvas"))
+
+  result <- create_conversation(c(17, 18), "Hi", "Hello",
+                                group_conversation = TRUE, verify_delay = 0)
+  expect_null(result$id)
+  expect_identical(result[[1]]$id, 5)
 })
