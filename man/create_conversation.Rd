@@ -39,21 +39,29 @@ conversation with the same recipients already exists.}
 asynchronously.}
 
 \item{verify}{Whether to confirm that every numeric user id in
-\code{recipient_ids} is in the created conversation's audience. Canvas can
-return a successful response while silently leaving a recipient out.
-Verification is skipped for \code{mode = "async"}, which returns no
-conversation, and does not apply to UUID or context-code recipients.}
+\code{recipient_ids} is in the conversation Canvas actually stored. Canvas can
+return a successful response, even one whose body lists every recipient,
+while silently leaving a recipient out. Verification therefore re-reads
+each created conversation with \code{\link[=get_conversation]{get_conversation()}} (without marking it
+read) and requires every expected id in its \code{participants} and, when
+messages are returned, in the original message's \code{participating_user_ids}.
+The POST response is not trusted. Verification is skipped for
+\code{mode = "async"}, which returns no conversation, and does not apply to UUID
+or context-code recipients.}
 
 \item{repair}{Whether a group conversation that is missing recipients should
 have them added to the same conversation with
-\code{\link[=add_conversation_recipients]{add_conversation_recipients()}}, rather than leaving them out. Private
-conversations cannot be repaired this way; missing recipients produce a
-warning.}
+\code{\link[=add_conversation_recipients]{add_conversation_recipients()}}, rather than leaving them out. The
+conversation is then re-read; if anyone is still missing, an error names
+the missing ids and the conversation id. Private conversations cannot be
+repaired this way; missing recipients, or any when \code{repair = FALSE},
+produce a warning.}
 }
 \value{
-The created conversation or conversations, parsed from the Canvas
-JSON response, invisibly. After a repair, the refreshed group
-conversation is returned. A warning names any recipients still missing.
+Invisibly, the conversation or conversations. With verification,
+these are the stored conversations as re-read with \code{\link[=get_conversation]{get_conversation()}}
+(after any repair); otherwise they are parsed from the Canvas POST
+response.
 }
 \description{
 Create a Canvas Inbox conversation
