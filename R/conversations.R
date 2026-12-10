@@ -167,19 +167,27 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' @param mode Whether Canvas sends a bulk private message synchronously or
 #' asynchronously.
 #' @param verify Whether to confirm that every numeric user id in
-#' `recipient_ids` is in the created conversation's audience. Canvas can
-#' return a successful response while silently leaving a recipient out.
-#' Verification is skipped for `mode = "async"`, which returns no
-#' conversation, and does not apply to UUID or context-code recipients.
+#' `recipient_ids` is in the conversation Canvas actually stored. Canvas can
+#' return a successful response, even one whose body lists every recipient,
+#' while silently leaving a recipient out. Verification therefore re-reads
+#' each created conversation with [get_conversation()] (without marking it
+#' read) and requires every expected id in its `participants` and, when
+#' messages are returned, in the original message's `participating_user_ids`.
+#' The POST response is not trusted. Verification is skipped for
+#' `mode = "async"`, which returns no conversation, and does not apply to UUID
+#' or context-code recipients.
 #' @param repair Whether a group conversation that is missing recipients should
 #' have them added to the same conversation with
-#' [add_conversation_recipients()], rather than leaving them out. Private
-#' conversations cannot be repaired this way; missing recipients produce a
-#' warning.
+#' [add_conversation_recipients()], rather than leaving them out. The
+#' conversation is then re-read; if anyone is still missing, an error names
+#' the missing ids and the conversation id. Private conversations cannot be
+#' repaired this way; missing recipients, or any when `repair = FALSE`,
+#' produce a warning.
 #'
-#' @return The created conversation or conversations, parsed from the Canvas
-#' JSON response, invisibly. After a repair, the refreshed group
-#' conversation is returned. A warning names any recipients still missing.
+#' @return Invisibly, the conversation or conversations. With verification,
+#' these are the stored conversations as re-read with [get_conversation()]
+#' (after any repair); otherwise they are parsed from the Canvas POST
+#' response.
 #' @md
 #' @export
 #'
@@ -230,27 +238,45 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
 
   expected <- as.character(recipient_ids)
   expected <- unique(expected[stringr::str_detect(expected, "^[0-9]+$")])
+  if (length(expected) == 0) return(invisible(conversations))
+
+  # The POST response can list recipients that Canvas did not store
+  # (observed 2026-12-10), so verify against a fresh read of each conversation.
+  conversation_ids <- purrr::map(conversations, "id") %>%
+    unlist(use.names = FALSE)
+  read_stored <- function() {
+    purrr::map(conversation_ids, get_conversation, auto_mark_as_read = FALSE)
+  }
+  conversations <- read_stored()
   missing <- missing_recipients(conversations, expected)
   if (length(missing) == 0) return(invisible(conversations))
 
   if (isTRUE(group_conversation) && isTRUE(repair) &&
-      length(conversations) == 1) {
-    conversation_id <- conversations[[1]]$id
+      length(conversation_ids) == 1) {
+    conversation_id <- conversation_ids[[1]]
     message(stringr::str_c(
       "Canvas left recipient(s) ", stringr::str_c(missing, collapse = ", "),
       " out of conversation ", conversation_id, "; adding them to it."
     ))
     add_conversation_recipients(conversation_id, missing)
-    conversations <- list(get_conversation(conversation_id))
+    conversations <- read_stored()
     missing <- missing_recipients(conversations, expected)
+    if (length(missing) > 0) {
+      stop(stringr::str_c(
+        "Recipient(s) ", stringr::str_c(missing, collapse = ", "),
+        " are still missing from conversation ", conversation_id,
+        " after adding them with add_conversation_recipients()."
+      ), call. = FALSE)
+    }
+    return(invisible(conversations))
   }
-  if (length(missing) > 0) {
-    warning(stringr::str_c(
-      "Canvas did not include recipient(s) ",
-      stringr::str_c(missing, collapse = ", "),
-      " in the conversation."
-    ), call. = FALSE)
-  }
+
+  warning(stringr::str_c(
+    "Canvas did not include recipient(s) ",
+    stringr::str_c(missing, collapse = ", "),
+    " in conversation(s) ",
+    stringr::str_c(conversation_ids, collapse = ", "), "."
+  ), call. = FALSE)
   invisible(conversations)
 }
 
@@ -284,13 +310,25 @@ add_conversation_recipients <- function(conversation_id, recipient_ids) {
   invisible(parse_canvas_json(response))
 }
 
-# Canvas omits the sender from `audience`, so a message addressed to oneself
-# would look like a dropped recipient; `participants` includes the sender.
+# A recipient counts as present only if a stored conversation lists them in
+# `participants` (which, unlike `audience`, includes the sender) and, when
+# messages are returned, in the original message's `participating_user_ids`.
+# Canvas lists messages newest first and adds generated messages when people
+# are added, so the original is the last non-generated message.
 missing_recipients <- function(conversations, expected) {
   present <- conversations %>%
     purrr::map(function(conversation) {
-      c(unlist(conversation$audience),
-        purrr::map(conversation$participants, "id") %>% unlist())
+      participants <- purrr::map(conversation$participants, "id") %>%
+        unlist(use.names = FALSE) %>%
+        as.character()
+      messages <- purrr::discard(conversation$messages,
+                                 function(m) isTRUE(m$generated))
+      if (length(messages) == 0) return(participants)
+      original <- messages[[length(messages)]]
+      in_message <- c(original$author_id,
+                      unlist(original$participating_user_ids)) %>%
+        as.character()
+      intersect(participants, in_message)
     }) %>%
     unlist(use.names = FALSE) %>%
     as.character()
