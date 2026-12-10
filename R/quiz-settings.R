@@ -4,6 +4,13 @@
 #' unchanged. Boolean values such as \code{FALSE} are preserved. To clear a
 #' date or access code, pass an empty string.
 #'
+#' Canvas can answer HTTP 200 without saving every requested change. For
+#' example, new \code{unlock_at}/\code{lock_at} values that would leave the
+#' existing \code{due_at} outside the availability window are silently
+#' ignored. Re-read the quiz (for example with \code{\link{get_quiz}}) to confirm
+#' date changes, or change dates through the quiz's assignment with
+#' \code{\link{update_assignment}}, which reports the validation error.
+#'
 #' @param course_id A valid course id.
 #' @param quiz_id A valid classic quiz id.
 #' @param title Quiz title.
