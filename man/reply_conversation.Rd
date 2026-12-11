@@ -8,7 +8,9 @@ reply_conversation(
   conversation_id,
   body,
   recipient_ids = NULL,
-  included_message_ids = NULL
+  included_message_ids = NULL,
+  attachments = NULL,
+  attachment_ids = NULL
 )
 }
 \arguments{
@@ -21,12 +23,23 @@ all current recipients.}
 
 \item{included_message_ids}{Optional message ids from the conversation to
 include for newly added recipients.}
+
+\item{attachments}{Optional paths to local files to attach, uploaded with
+\code{\link[=upload_conversation_attachment]{upload_conversation_attachment()}} before the reply is sent.}
+
+\item{attachment_ids}{Optional ids of files already in your
+\code{"conversation attachments"} folder.}
 }
 \value{
 The Canvas API response, invisibly.
 }
 \description{
 By default Canvas sends the reply to all current conversation recipients.
+}
+\details{
+When there are attachments, the reply in the Canvas response is
+checked for every attachment id, and an error names any that Canvas
+dropped (see \code{\link[=create_conversation]{create_conversation()}}). The reply has been sent by then.
 }
 \examples{
 \dontrun{reply_conversation(12345, "Thank you for the update.")}

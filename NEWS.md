@@ -1,5 +1,19 @@
 # rcanvas 0.9.3
 
+* `create_conversation()` and `reply_conversation()` can attach files:
+  `attachments` takes local file paths, which are uploaded before anything is
+  sent (a failed upload sends nothing), and `attachment_ids` takes ids of
+  files already uploaded. Canvas silently drops any attachment that is not in
+  the sender's "conversation attachments" folder and still sends the message,
+  so every id is checked on the message just sent (found by its id, or as the
+  sender's newest message, since Canvas can add it to an existing private
+  conversation; read from the stored conversation when `verify = TRUE`), and
+  a missing one is an error that says the message was sent. New
+  `upload_conversation_attachment()` uploads a file to that folder. Uploads
+  use Canvas's three-step upload with the upload parameters as form fields,
+  no token sent to the storage URL, and a confirmation redirect followed only
+  on the Canvas origin.
+
 * Pagination follows Canvas's next-page links as returned, including opaque
   cursors. Single-page responses are preserved and later-page failures stop
   the request instead of returning incomplete results.
