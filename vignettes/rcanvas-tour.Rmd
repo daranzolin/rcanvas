@@ -1,0 +1,421 @@
+---
+title: "A tour of rcanvas"
+subtitle: "Reading and managing a Canvas course from R"
+date: "`r format(Sys.Date(), '%B %Y')`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+  rmarkdown::pdf_document:
+    toc: true
+    number_sections: true
+    highlight: tango
+    latex_engine: xelatex
+vignette: >
+  %\VignetteIndexEntry{A tour of rcanvas}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+# Nothing in this vignette contacts Canvas: every chunk is shown, not run.
+# Printed results are illustrative, with invented courses and people.
+knitr::opts_chunk$set(eval = FALSE, comment = "#>")
+```
+
+rcanvas is an R client for the [Canvas LMS](https://www.instructure.com/canvas)
+REST API. It turns Canvas into something you can script: pull rosters,
+assignments and gradebooks into data frames; change due dates and quiz
+windows; post announcements and inbox messages; and write grades back in bulk,
+with each write checked against what Canvas actually stored.
+
+This tour walks through a typical term for an instructor of a large course.
+Every function shown is exported by the package; see the reference pages for
+the full argument lists.
+
+> **Nothing here runs against a real Canvas.** The code chunks are not
+> evaluated, and the printed output is illustrative, using invented courses and
+> people. Functions that *change* Canvas are marked **writes**.
+
+# Installation and setup
+
+rcanvas is installed from GitHub. Its readers return data frames, so they fit
+straight into a tidyverse workflow; the examples below use dplyr, purrr and
+readr with R's native pipe `|>`.
+
+```{r}
+# install.packages("remotes")
+remotes::install_github("daranzolin/rcanvas")
+
+library(rcanvas)
+library(dplyr)    # the examples use tidyverse verbs and the native pipe
+library(purrr)
+library(readr)
+```
+
+## Your API token
+
+Create a token in Canvas under **Account → Settings → Approved Integrations →
+New Access Token**. Store it once in your operating system's keyring:
+
+```{r}
+set_canvas_token("PASTE-YOUR-TOKEN-HERE") # run once, in the console only
+```
+
+Never put the token in a script or commit it to version control. On a server or
+in scheduled jobs, where no interactive keyring is available, use keyring's
+environment-variable backend instead and supply the token from your secret
+store:
+
+```{r}
+# In the job's environment, not in the script:
+#   R_KEYRING_BACKEND=env
+#   rcanvas_CANVAS_API_TOKEN=<token>
+```
+
+## Your institution's Canvas
+
+Set the domain at the start of every session:
+
+```{r}
+set_canvas_domain("https://canvas.example.edu")
+```
+
+# Finding courses and people
+
+`get_course_list()` returns every course you can see, one row per course.
+`search_courses()` searches the public course index.
+
+```{r}
+courses <- get_course_list() |>
+  as_tibble() |>
+  select(id, name, course_code, workflow_state)
+courses
+```
+
+```
+#> # A tibble: 3 × 4
+#>      id name                                course_code workflow_state
+#>   <int> <chr>                               <chr>       <chr>
+#> 1 41027 Introduction to Statistics (Fall)   STAT 1300   available
+#> 2 41031 Research Methods (Fall)             SOC 3310    available
+#> 3 38870 Introduction to Statistics (Spring) STAT 1300   completed
+```
+
+`get_course_items()` is the workhorse for course content. Ask for an `item`
+such as `"enrollments"`, `"users"`, `"assignments"`, `"modules"`, `"pages"`,
+`"files"` or `"discussion_topics"`:
+
+```{r}
+course_id <- 41027
+
+students <- get_course_items(course_id, "enrollments") |>
+  as_tibble() |>
+  filter(type == "StudentEnrollment", enrollment_state == "active")
+
+students |> count(course_section_id)
+```
+
+```
+#> # A tibble: 2 × 2
+#>   course_section_id     n
+#>               <int> <int>
+#> 1             90311   206
+#> 2             90312   206
+```
+
+Paging is handled for you: large classes come back as a single data frame.
+rcanvas follows the "next page" links Canvas returns, exactly as given, and
+stops with an error if a later page fails, so a roster is never silently
+cut short.
+
+# Assignments and quizzes
+
+```{r}
+assignments <- get_assignment_list(course_id) |>
+  as_tibble() |>
+  select(id, name, due_at, points_possible, published)
+assignments
+```
+
+```
+#> # A tibble: 3 × 5
+#>       id name          due_at               points_possible published
+#>    <int> <chr>         <chr>                          <dbl> <lgl>
+#> 1 702114 Problem Set 1 2026-09-14T04:59:00Z              20 TRUE
+#> 2 702115 Midterm       2026-10-16T04:59:00Z             100 TRUE
+#> 3 702116 Final Exam    <NA>                             100 FALSE
+```
+
+Classic quizzes have their own reader. `search_term` filters by title:
+
+```{r}
+get_course_quizzes(course_id, search_term = "Exam") |>
+  as_tibble() |>
+  select(id, title, unlock_at, lock_at, time_limit, ip_filter)
+```
+
+## Changing dates and settings  (writes)
+
+`update_assignment()` and `update_quiz_settings()` change dates and settings.
+Times are ISO 8601; using UTC (`Z`) avoids daylight-saving surprises.
+
+```{r}
+# Open the midterm makeup for one day, 8 a.m. to 6 p.m. Central (UTC-5)
+update_quiz_settings(course_id, quiz_id = 81205,
+                     unlock_at = "2026-10-19T13:00:00Z",
+                     due_at    = "2026-10-19T23:00:00Z",
+                     lock_at   = "2026-10-19T23:00:00Z")
+```
+
+Canvas requires `due_at` to fall inside the availability window. When it does
+not, `update_assignment()` reports Canvas's validation message instead of
+silently succeeding:
+
+```{r}
+update_assignment(course_id, 702115, lock_at = "2026-10-01T05:00:00Z")
+```
+
+```
+#> Error: Canvas rejected the update to assignment 702115 in course 41027
+#>   (HTTP 400): Due at must be between availability dates
+```
+
+# Reading the gradebook
+
+`get_course_gradebook()` returns one row per student per assignment, with
+scores, submission times and late/missing flags. It only reads Canvas.
+
+```{r}
+grades <- get_course_gradebook(course_id)
+
+grades |>
+  group_by(assignment_name) |>
+  summarise(submitted = sum(!is.na(submitted_at)),
+            median_score = median(score, na.rm = TRUE),
+            late = sum(late, na.rm = TRUE))
+```
+
+For a large course, refresh an earlier snapshot incrementally. Only submissions
+that are new or regraded since the last call are fetched:
+
+```{r}
+write_rds(grades, "gradebook.rds")   # keeps the snapshot's sync attributes
+
+# ... later the same week
+grades <- get_course_gradebook(course_id, previous = read_rds("gradebook.rds"))
+```
+
+Timestamp-based updates cannot see every kind of change (for example a
+submission reset or an enrollment change), so run a full import periodically
+and always before final grading.
+
+Submissions for a single assignment or quiz come from `get_submissions()`.
+To work across several courses, map over them with purrr:
+
+```{r}
+midterm <- get_submissions(course_id, "assignments", 702115)
+
+my_courses <- get_course_list() |> filter(workflow_state == "available")
+rosters <- my_courses$id |>
+  set_names() |>
+  map(\(id) get_course_items(id, "enrollments")) |>
+  list_rbind(names_to = "course_id")
+```
+
+# Writing grades back  (writes)
+
+`update_grades()` posts many grades in one call through Canvas's bulk endpoint.
+It sends them in chunks, waits for each background job, and then **re-reads
+the assignment to verify that every grade landed** — Canvas can report a bulk
+job as completed while skipping individual students.
+
+```{r}
+curved <- grades |>
+  filter(assignment_id == 702115, !is.na(score)) |>
+  mutate(grade = pmin(score + 5, 100))      # a five-point curve, capped at 100
+
+res <- update_grades(course_id, assignment_id = 702115,
+                     user_id = curved$user_id, grade = curved$grade)
+res |> count(verified)
+```
+
+```
+#> # A tibble: 1 × 2
+#>   verified     n
+#>   <lgl>    <int>
+#> 1 TRUE       398
+```
+
+Grades may be points, percentages (`"85%"`) or letter grades, as you would
+type them in the gradebook. `update_grades()` never publishes an assignment and
+never releases grades. Under a manual posting policy, release (or re-hide) them
+explicitly for named students:
+
+```{r}
+post_grades(course_id, 702115, user_id = curved$user_id)
+hide_grades(course_id, 702115, user_id = 5103)
+```
+
+For one-off corrections, `grade_submission()` grades a single student, and
+`comment_submission()` adds a comment to a submission.
+
+# Communicating with students  (writes)
+
+## Announcements
+
+Announcements can be saved as drafts, posted immediately, or scheduled:
+
+```{r}
+create_announcement(
+  course_id,
+  title   = "Midterm makeup: Monday, October 19",
+  message = "<p>The makeup runs 8 a.m. to 6 p.m. in the Testing Center.</p>",
+  published = TRUE,
+  delayed_post_at = "2026-10-15T14:00:00Z"   # scheduled
+)
+
+get_announcements(course_id, start_date = "2026-10-01")
+```
+
+## Inbox messages
+
+`create_conversation()` sends a Canvas Inbox message. Setting
+`group_conversation = TRUE` puts everyone in one thread, which is useful for
+writing to a student and their teaching assistant together.
+
+Canvas finalizes conversation participants asynchronously and has been seen to
+drop a recipient a few seconds after accepting a message. rcanvas therefore
+**verifies** group conversations: it re-reads the stored conversation several
+times, adds back anyone Canvas left out, and stops with an error if someone is
+still missing.
+
+```{r}
+conv <- create_conversation(
+  recipient_ids = c(5101, 6620),        # student and TA
+  subject = "Your midterm makeup",
+  body = "Hi Sam, the makeup is Monday, October 19. Your TA is copied here.",
+  course_id = course_id,
+  group_conversation = TRUE
+)
+conv_id <- pluck(conv, 1, "id")   # the result is always a list of conversations
+```
+
+Follow up in the same thread, or read your inbox:
+
+```{r}
+reply_conversation(conv_id, body = "One more detail: bring your student ID.")
+
+unread <- get_conversations(scope = "unread", course_id = course_id) |>
+  as_tibble() |>
+  select(id, subject, last_message_at)
+
+thread <- get_conversation(unread$id[1])   # does not mark it as read
+```
+
+## Attachments
+
+Files can be attached to a new message or a reply. Local files given in
+`attachments` are uploaded first (a failed upload sends nothing), to your
+"conversation attachments" folder, which is the only place Canvas accepts
+message attachments from. Canvas silently drops any other file and still sends
+the message, so rcanvas checks the sent message and stops with an error if an
+attachment is missing.
+
+```{r}
+create_conversation(
+  recipient_ids = c(5101, 6620),
+  subject = "Exam 2 study guide",
+  body = "The study guide is attached.",
+  course_id = course_id,
+  group_conversation = TRUE,
+  attachments = "exam2-study-guide.pdf"
+)
+
+# Or upload once and reuse the file id
+guide <- upload_conversation_attachment("exam2-study-guide.pdf")
+reply_conversation(conv_id, body = "Here it is again.",
+                   attachment_ids = guide$id)
+```
+
+# Content: files, pages and modules
+
+```{r}
+upload_course_file(course_id, "syllabus.pdf",
+                   parent_folder_path = "course documents")   # writes
+
+create_wpage(course_id, title = "Exam study guide",
+             body = "<h2>Topics</h2><ul><li>Sampling</li></ul>",
+             published = TRUE)                                 # writes
+
+modules <- get_module_list(course_id)
+```
+
+## Importing a quiz from a QTI file  (writes)
+
+`import_qti_file()` imports a local QTI zip, as exported by most test-bank
+tools, into a course. It uploads the file, waits for Canvas to finish the
+import, and returns the migration with any problems Canvas reported:
+
+```{r}
+res <- import_qti_file(course_id, "midterm-bank.zip",
+                       question_bank_name = "Midterm bank")
+res$workflow_state
+
+# Any problems Canvas reported, one row per issue
+res$issues |> map(\(i) i[c("issue_type", "description")]) |> bind_rows()
+```
+
+```
+#> [1] "completed"
+#> # A tibble: 0 × 0
+```
+
+If Canvas fails the import, or it is still running after `timeout` seconds,
+the function stops with the migration id and Canvas's list of issues.
+
+Other helpers create assignments (`create_course_assignment()`), copy content
+between courses (`create_course_content_migration()`), manage groups
+(`add_groups()`, `add_group_users()`), and edit quiz questions
+(`create_quiz_question()`, `update_quiz_question()`).
+
+# Analytics
+
+```{r}
+get_course_analytics_data(course_id, type = "student_summaries") |>
+  as_tibble() |>
+  select(id, page_views, participations) |>
+  arrange(desc(page_views))
+```
+
+`get_user_page_views()` returns a user's page views over a time range. Canvas
+restricts this endpoint to account administrators; with an instructor token,
+rcanvas explains the 403 rather than returning an empty result.
+
+# Anything else: `do_query()`
+
+The Canvas API is large. For endpoints without a dedicated function,
+`do_query()` handles authentication and pagination:
+
+```{r}
+sections <- do_query(c("courses", course_id, "sections")) |>
+  as_tibble()
+```
+
+# Design notes
+
+A few principles run through the package, especially in the functions that
+write:
+
+- **Verify writes.** Bulk grading, grade visibility, group messages and
+  attachments re-read Canvas afterwards and report anything that did not take effect, instead of
+  trusting a `200 OK`.
+- **Never widen a request.** `post_grades()` and `hide_grades()` require explicit
+  student ids; an empty vector never means "everyone". `update_grades()` refuses
+  unpublished assignments rather than publishing them.
+- **Surface Canvas's reasons.** Validation errors are returned with Canvas's own
+  message, so a rejected date or setting is visible at once.
+- **Read-only by default.** Readers such as `get_course_gradebook()` and
+  `get_conversation()` do not change anything, including read/unread state.
+
+Bug reports and contributions are welcome at
+<https://github.com/daranzolin/rcanvas/issues>.
