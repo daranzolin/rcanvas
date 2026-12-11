@@ -22,6 +22,11 @@ vignette: >
 knitr::opts_chunk$set(eval = FALSE, comment = "#>")
 ```
 
+```{css, echo = FALSE, eval = TRUE}
+/* The default vignette style caps pages at 700px; give code and tables room. */
+body { max-width: 1000px; }
+```
+
 rcanvas is an R client for the [Canvas LMS](https://www.instructure.com/canvas)
 REST API. It turns Canvas into something you can script: pull rosters,
 assignments and gradebooks into data frames; change due dates and quiz
