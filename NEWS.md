@@ -1,5 +1,9 @@
 # rcanvas 0.9.3
 
+* Pagination follows Canvas's next-page links as returned, including opaque
+  cursors. Single-page responses are preserved and later-page failures stop
+  the request instead of returning incomplete results.
+
 * `create_conversation()` verification now waits `verify_delay` seconds
   (default 5) before re-reading the stored conversation, and re-reads it
   `verify_reads` times (default 3). Canvas can finalize participants after

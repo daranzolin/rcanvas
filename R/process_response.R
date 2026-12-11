@@ -35,79 +35,52 @@ process_response <- function(url, args) {
 #' <https://canvas.url/api/v1/[...]?page=1&per_page=10>; rel="first",
 #' <https://canvas.url/api/v1/[...]?page=15&per_page=10>; rel="last"}
 #'
-#' In this case, we need to download every page from 1 to 15 to capture all data.
-#' This function parses the response object intelligently, using only HEAD
-#' requests, to figure out these page requirements.
+#' Follow each next link as returned by Canvas. Page values can be opaque
+#' bookmarks, and a last link is not always available.
 #'
 #' @param x a httr response object
-#' @param showProgress if TRUE (default), show a textual progress bar
+#' @param showProgress if TRUE (default), report each additional page
 #'
 #' @return unparsed responses
 #'
-#' @examples
-#' \dontrun{resp <- canvas_query(url, args, "HEAD")
-#' get_pages(resp)}
-paginate <- function(x, showProgress=T) {
-  first_response <- list(x)
-  stopifnot(httr::status_code(x) == 200) # OK status
-  pages <- httr::headers(x)$link
-
-  if (is.null(pages)) return(first_response)
-
-  should_continue <- TRUE
-
-  if (has_rel(pages, "last")) {
-    last_page <- get_page(x, "last")
-    n_pages <- readr::parse_number(stringr::str_extract(last_page, "page=[0-9]{1,}"))
-
-    if (n_pages == 1){
-      return(first_response)
-    }
-
-    pages <- increment_pages(last_page, 2:n_pages)
-    if (showProgress){
-      bar = txtProgressBar(max=n_pages, style = 3)
-    }
-
-    queryfunc = function(...) {if (showProgress) bar$up(bar$getVal()+1); canvas_query(...)}
-    responses <- pages %>%
-      purrr::map(queryfunc, args = list(access_token = check_token()))
-    responses <- c(first_response, responses)
-
-    return(responses)
-  } else {
-    if (has_rel(httr::headers(x)$link, "next")) {
-      pages[[1]] <- get_page(x, "current")
-
-      inc <- 2
-
-      # edge case for if there is no 'last' header, see:
-      # https://canvas.instructure.com/doc/api/file.pagination.html
-      # https://github.com/daranzolin/rcanvas/issues/4
-      while (should_continue) {
-        page_temp <- get_page(x, "next")
-        pages[[inc]] <- page_temp
-        x <- canvas_query(page_temp,
-                          args = list(access_token = check_token()),
-                          type = "HEAD")
-        if (!has_rel(httr::headers(x)$link, "next")) {
-          should_continue <- FALSE
-        } else {
-          inc <- inc + 1
-        }
-      }
-
-
-      responses <- pages %>%
-        purrr::map(canvas_query, args = list(access_token = check_token()))
+paginate <- function(x, showProgress = TRUE) {
+  check_page <- function(response) {
+    httr::stop_for_status(response)
+    if (httr::status_code(response) != 200L) {
+      stop("Unexpected status while paginating Canvas.", call. = FALSE)
     }
   }
+  check_page(x)
+  responses <- list(x)
+  visited <- x$url %||% character()
+  origin <- NULL
+  repeat {
+    next_url <- get_page(x, "next")
+    if (!length(next_url)) break
+    if (length(next_url) != 1L) stop("Multiple Canvas next-page links.", call. = FALSE)
+    if (is.null(origin)) origin <- canvas_origin(x$url %||% canvas_url())
+    if (!identical(canvas_origin(next_url), origin)) {
+      stop("Canvas next-page link points to a different origin.", call. = FALSE)
+    }
+    if (next_url %in% visited) stop("Canvas pagination repeated a next-page link.", call. = FALSE)
+    visited <- c(visited, next_url)
+    x <- canvas_query(next_url, type = "GET", retry_429 = 3)
+    check_page(x)
+    responses[[length(responses) + 1L]] <- x
+    if (isTRUE(showProgress)) message("Canvas page ", length(responses), " downloaded")
+  }
+  responses
 }
 
-increment_pages <- function(base_url, n_pages) {
-  # odd regex but necessary, see http://regexr.com/3evr4
-  stringr::str_replace(base_url, "([\\?&])(page=[0-9a-zA-Z]{1,})",
-                       sprintf("\\1page=%s", n_pages))
+canvas_origin <- function(url) {
+  parts <- httr::parse_url(url)
+  scheme <- tolower(parts$scheme %||% "")
+  host <- tolower(parts$hostname %||% "")
+  if (!scheme %in% c("http", "https") || !nzchar(host) ||
+      !is.null(parts$username) || !is.null(parts$password)) {
+    stop("Invalid Canvas URL origin.", call. = FALSE)
+  }
+  c(scheme, host, parts$port %||% if (scheme == "https") "443" else "80")
 }
 
 has_rel <- function(x, rel) {
@@ -116,11 +89,9 @@ has_rel <- function(x, rel) {
 }
 
 get_page <- function(resp, page) {
-  pages <- resp$headers$link
-  url_pattern <- "http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\\(\\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+"
-  pages <- stringr::str_split(pages, ",")[[1]]
-  url <- stringr::str_subset(pages, page)
-  url <- stringr::str_extract(url, url_pattern)
-  url <- stringr::str_replace_all(url, "[<>;]", "")
-  return(url)
+  header <- paste(httr::headers(resp)$link, collapse = ",")
+  entries <- regmatches(header, gregexpr("<[^<>]+>[^<]*", header))[[1]]
+  params <- sub("^<[^<>]+>", "", entries)
+  relation <- paste0(';\\s*rel\\s*=\\s*(?:"', page, '"|', page, ')\\s*(?:[,;]|$)')
+  sub("^<([^<>]+)>.*$", "\\1", entries[grepl(relation, params, perl = TRUE)])
 }
