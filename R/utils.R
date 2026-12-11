@@ -96,6 +96,11 @@ canvas_error_messages <- function(response) {
     return(character())
   }
   if (is.character(errors)) return(errors)
+  # `{"errors": ["message", ...]}`, parsed without simplification.
+  if (is.null(names(errors)) && length(errors) > 0 &&
+      all(purrr::map_lgl(errors, function(e) is.character(e) && length(e) == 1))) {
+    return(unlist(errors, use.names = FALSE))
+  }
   fields <- names(errors)
   purrr::imap(errors, function(entry, field) {
     entries <- if (!is.null(entry$message)) list(entry) else entry

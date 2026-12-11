@@ -1,5 +1,23 @@
 # rcanvas 0.9.3
 
+* Add `get_assignment_overrides()`, `create_assignment_override()`,
+  `update_assignment_override()` and `delete_assignment_override()` for an
+  assignment's (or a classic quiz's assignment's) student and section
+  overrides. Dates are ISO 8601 strings with a time zone or `POSIXct`, sent in
+  UTC; `NA` or `""` sets a date explicitly to none. A new ad hoc override is
+  titled `"<n> students"` unless given a title. Because Canvas replaces the
+  whole override on update (the student list becomes the full set, and dates
+  not sent stop being overridden), `update_assignment_override()` reads the
+  override first and sends the current values merged with the changes. After
+  every create and update the override is read back, and students, section
+  and dates (compared as instants) that differ from what was sent are an
+  error showing intended and stored values. Canvas's 400 validation messages,
+  such as a student already in another override, are reported.
+
+* `canvas_error_messages()` now reads Canvas errors of the form
+  `{"errors": ["message"]}` when parsed without simplification, instead of
+  returning no message.
+
 * Add `download_file()` to save a Canvas file, given its id or a Canvas File
   object such as an Inbox message or submission attachment (whose `url`
   carries a verifier, so it is used when present). The file is named by its
