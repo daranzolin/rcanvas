@@ -167,6 +167,52 @@ update_quiz_settings(course_id, quiz_id = 81205,
                      lock_at   = "2026-10-19T23:00:00Z")
 ```
 
+## Dates for individual students  (writes)
+
+Makeups and accommodations usually need different dates for a few students.
+Assignment overrides do this, for assignments and for classic quizzes (through
+the quiz's `assignment_id`). Dates are ISO 8601 with a time zone, or
+`POSIXct`; rcanvas sends them in UTC.
+
+```{r}
+ovr <- create_assignment_override(
+  course_id, assignment_id = 702115,
+  student_ids = c(5101, 5102),
+  title = "Midterm makeup",
+  unlock_at = "2026-10-19T13:00:00Z",
+  due_at    = "2026-10-19T23:00:00Z",
+  lock_at   = "2026-10-19T23:00:00Z"
+)
+
+get_assignment_overrides(course_id, 702115) |>
+  select(id, title, student_ids, unlock_at, lock_at)
+```
+
+```
+#> # A tibble: 1 × 5
+#>      id title          student_ids unlock_at            lock_at
+#>   <int> <chr>          <list>      <chr>                <chr>
+#> 1  8841 Midterm makeup <dbl [2]>   2026-10-19T13:00:00Z 2026-10-19T23:00:00Z
+```
+
+Canvas replaces the whole override on update: the student list becomes the
+full set, and a date that is not sent stops being overridden.
+`update_assignment_override()` therefore reads the override first and sends
+its current values merged with your changes, so adding a student leaves the
+dates alone:
+
+```{r}
+update_assignment_override(course_id, 702115, override_id = ovr$id,
+                           student_ids = c(5101, 5102, 5103))
+
+delete_assignment_override(course_id, 702115, override_id = ovr$id)
+```
+
+After every create and update, rcanvas reads the override back and stops with
+an error if the students or dates Canvas stored differ from what was sent.
+
+## Availability windows and due dates
+
 Canvas requires `due_at` to fall inside the availability window. When it does
 not, `update_assignment()` reports Canvas's validation message instead of
 silently succeeding:
@@ -337,6 +383,31 @@ reply_conversation(conv_id, body = "Here it is again.",
                    attachment_ids = guide$id)
 ```
 
+## Saving attachments students send
+
+Students often send documents (a medical note, a signed form) as Inbox
+attachments. `download_conversation_attachments()` saves every attachment in a
+conversation and returns a table of what it saved; `download_file()` saves a
+single Canvas file, by id or from an attachment or submission object.
+
+```{r}
+saved <- download_conversation_attachments(thread$id, dest_dir = "excuses")
+saved |> select(author_id, display_name, path)
+```
+
+```
+#> # A tibble: 1 × 3
+#>   author_id display_name    path
+#>       <int> <chr>           <chr>
+#> 1      5101 clinic-note.pdf excuses/clinic-note.pdf
+```
+
+Existing files are never overwritten unless `overwrite = TRUE`. File names are
+made safe, so a file always lands inside `dest_dir`. Your Canvas token is sent
+only to your Canvas domain, never to the storage servers Canvas redirects
+downloads to. A download that turns out to be an error page, or the wrong
+size, is rejected rather than saved.
+
 # Content: files, pages and modules
 
 ```{r}
@@ -406,8 +477,8 @@ sections <- do_query(c("courses", course_id, "sections")) |>
 A few principles run through the package, especially in the functions that
 write:
 
-- **Verify writes.** Bulk grading, grade visibility, group messages and
-  attachments re-read Canvas afterwards and report anything that did not take effect, instead of
+- **Verify writes.** Bulk grading, grade visibility, group messages,
+  attachments and date overrides re-read Canvas afterwards and report anything that did not take effect, instead of
   trusting a `200 OK`.
 - **Never widen a request.** `post_grades()` and `hide_grades()` require explicit
   student ids; an empty vector never means "everyone". `update_grades()` refuses

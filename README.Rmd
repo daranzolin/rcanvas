@@ -23,9 +23,10 @@ knitr::opts_chunk$set(
 
 **[A tour of rcanvas](https://daranzolin.github.io/rcanvas/articles/rcanvas-tour.html)**
 walks through the main features with tidyverse-style examples: finding
-courses and rosters, assignments and quizzes, the gradebook, writing grades
-back with verification, announcements and Inbox messages with attachments,
-and importing QTI quizzes. Also available as a
+courses and rosters, assignments and quizzes, per-student date overrides,
+the gradebook, writing grades back with verification, announcements and Inbox
+messages with attachments, saving the files students send, and importing QTI
+quizzes. Also available as a
 [PDF](https://daranzolin.github.io/rcanvas/articles/rcanvas-tour.pdf), and
 in R with `vignette("rcanvas-tour", package = "rcanvas")` when vignettes are
 built at install.
