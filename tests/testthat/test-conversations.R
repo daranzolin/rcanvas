@@ -519,3 +519,192 @@ test_that("create_conversation returns a list of conversations, not one conversa
   expect_null(result$id)
   expect_identical(result[[1]]$id, 5)
 })
+
+# ---- attachments -------------------------------------------------------------
+
+with_attachments <- function(conversation, ids, which = "original") {
+  n <- length(conversation$messages)
+  i <- if (identical(which, "original")) n else 1
+  conversation$messages[[i]]$attachments <-
+    purrr::map(ids, function(id) list(id = id, display_name = "f.pdf"))
+  conversation
+}
+
+local_attachment_file <- function(env = parent.frame()) {
+  path <- tempfile("syllabus", fileext = ".pdf")
+  writeLines("pdf", path)
+  withr::defer(unlink(path), envir = env)
+  path
+}
+
+test_that("create_conversation uploads attachments and sends repeated attachment_ids[]", {
+  request <- new.env(parent = emptyenv())
+  path <- local_attachment_file()
+  stored <- with_attachments(stored_conversation(c(60912, 17)), c(301, 302))
+  uploads <- character()
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list(list(id = 5)), list(stored)),
+            upload_conversation_attachment = function(file_name) {
+              uploads <<- c(uploads, file_name)
+              list(id = 301)
+            },
+            .package = "rcanvas"))
+
+  result <- create_conversation(17, "Hi", "Hello", attachments = path,
+                                attachment_ids = 302, verify_delay = 0)
+
+  expect_identical(result, list(stored))
+  expect_identical(uploads, path)
+  post <- request$calls[[1]]
+  expect_identical(post$type, "POST")
+  expect_equal(unlist(post$args[names(post$args) == "attachment_ids[]"],
+                      use.names = FALSE), c("301", "302"))
+  expect_equal(unlist(post$args[names(post$args) == "recipients[]"],
+                      use.names = FALSE), "17")
+})
+
+test_that("create_conversation errors when Canvas drops an attachment", {
+  request <- new.env(parent = emptyenv())
+  stored <- with_attachments(stored_conversation(c(60912, 17)), 301)
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list(list(id = 5)), list(stored)),
+            .package = "rcanvas"))
+
+  expect_error(
+    create_conversation(17, "Hi", "Hello", attachment_ids = c(301, 302),
+                        verify_delay = 0),
+    "did not attach file id\\(s\\) 302 to the message in conversation\\(s\\) 5"
+  )
+  # The check used the stored conversation, not the POST response.
+  expect_match(request$calls[[2]]$url, "conversations/5$")
+})
+
+test_that("create_conversation checks the POST response when verify = FALSE", {
+  request <- new.env(parent = emptyenv())
+  created <- list(with_attachments(stored_conversation(c(60912, 17)), 301))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created), .package = "rcanvas"))
+
+  expect_silent(create_conversation(17, "Hi", "Hello", attachment_ids = 301,
+                                    verify = FALSE))
+  expect_error(create_conversation(17, "Hi", "Hello", attachment_ids = 999,
+                                   verify = FALSE),
+               "did not attach file id\\(s\\) 999")
+  # A response without the message cannot confirm the attachment.
+  request2 <- new.env(parent = emptyenv())
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request2, list(list(id = 5))),
+            .package = "rcanvas"))
+  expect_error(create_conversation(17, "Hi", "Hello", attachment_ids = 301,
+                                   verify = FALSE),
+               "did not attach file id\\(s\\) 301")
+})
+
+test_that("create_conversation checks attachments without numeric recipients", {
+  request <- new.env(parent = emptyenv())
+  stored <- with_attachments(stored_conversation(c(60912, 17)), 301)
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list(list(id = 5)), list(stored)),
+            .package = "rcanvas"))
+
+  expect_silent(create_conversation("course_20_students", "Hi", "Hello",
+                                    attachment_ids = 301))
+  expect_length(request$calls, 2)
+  expect_match(request$calls[[2]]$url, "conversations/5$")
+})
+
+test_that("create_conversation warns that async attachments cannot be checked", {
+  request <- new.env(parent = emptyenv())
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list()), .package = "rcanvas"))
+  expect_warning(create_conversation(c(17, 18), "Hi", "Hello", mode = "async",
+                                     attachment_ids = 301),
+                 "could not be checked")
+})
+
+test_that("a failed upload sends no message", {
+  request <- new.env(parent = emptyenv())
+  path <- local_attachment_file()
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list(list(id = 5))),
+            upload_conversation_attachment = function(file_name) {
+              stop("Uploading failed (HTTP 500).", call. = FALSE)
+            },
+            .package = "rcanvas"))
+
+  expect_error(create_conversation(17, "Hi", "Hello", attachments = path),
+               "HTTP 500")
+  expect_error(reply_conversation(5, "Hi", attachments = path), "HTTP 500")
+  expect_length(request$calls, 0)
+
+  # A missing file is caught before any upload.
+  uploaded <- FALSE
+  do.call(local_mocked_bindings,
+          c(upload_conversation_attachment = function(file_name) {
+              uploaded <<- TRUE
+              list(id = 1)
+            },
+            .package = "rcanvas"))
+  expect_error(create_conversation(17, "Hi", "Hello",
+                                   attachments = c(path, "no-such-file.pdf")),
+               "File not found: no-such-file.pdf")
+  expect_false(uploaded)
+  expect_length(request$calls, 0)
+  expect_error(create_conversation(17, "Hi", "Hello", attachment_ids = "abc"),
+               "Canvas file ids")
+})
+
+test_that("recipient repair still works with attachments", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5, audience = list(17, 18)))
+  before <- with_attachments(stored_conversation(c(60912, 18)), 301)
+  after <- stored_conversation(c(60912, 18, 17))
+  after$messages <- c(
+    list(list(id = 901, generated = TRUE, participating_user_ids = list())),
+    after$messages
+  )
+  after <- with_attachments(after, 301)
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created, list(before, after)),
+            .package = "rcanvas"))
+
+  expect_message(
+    result <- create_conversation(c(17, 18), "Hi", "Hello",
+                                  group_conversation = TRUE,
+                                  attachment_ids = 301),
+    "left recipient\\(s\\) 17"
+  )
+  expect_identical(result, list(after))
+  expect_match(request$calls[[3]]$url, "conversations/5/add_recipients$")
+  expect_length(request$calls, 6)
+})
+
+test_that("reply_conversation sends attachment_ids[] and checks the reply", {
+  request <- new.env(parent = emptyenv())
+  path <- local_attachment_file()
+  reply <- list(id = 5, messages = list(
+    list(id = 902, author_id = 60912, attachments = list(list(id = 301),
+                                                          list(id = 302)))
+  ))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, reply),
+            upload_conversation_attachment = function(file_name) list(id = 301),
+            .package = "rcanvas"))
+
+  result <- reply_conversation(5, "Attached", attachments = path,
+                               attachment_ids = "302")
+  expect_s3_class(result, "response")
+  post <- request$calls[[1]]
+  expect_match(post$url, "conversations/5/add_message$")
+  expect_equal(unlist(post$args[names(post$args) == "attachment_ids[]"],
+                      use.names = FALSE), c("301", "302"))
+
+  expect_error(reply_conversation(5, "Attached", attachment_ids = c(301, 303)),
+               "did not attach file id\\(s\\) 303 to the message in conversation\\(s\\) 5")
+})
+
+test_that("attachment ids keep their digits", {
+  expect_identical(.rcanvas_id_chr(c(100000, 123456789)),
+                   c("100000", "123456789"))
+  expect_identical(.rcanvas_id_chr(list(1e6, "7")), c("1000000", "7"))
+})

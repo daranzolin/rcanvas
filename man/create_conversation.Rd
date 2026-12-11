@@ -15,7 +15,9 @@ create_conversation(
   verify = TRUE,
   repair = TRUE,
   verify_delay = 5,
-  verify_reads = 3
+  verify_reads = 3,
+  attachments = NULL,
+  attachment_ids = NULL
 )
 }
 \arguments{
@@ -70,6 +72,15 @@ may still list a recipient who is dropped moments later (observed
 missing. Defaults to 3, so verification takes about
 \code{verify_delay * verify_reads} seconds (15 by default), and twice that after
 a repair.}
+
+\item{attachments}{Optional paths to local files to attach. Each is uploaded
+with \code{\link[=upload_conversation_attachment]{upload_conversation_attachment()}} before anything is sent, so a failed
+upload sends no message.}
+
+\item{attachment_ids}{Optional ids of files already uploaded to your
+\code{"conversation attachments"} folder, for example with
+\code{\link[=upload_conversation_attachment]{upload_conversation_attachment()}}. Canvas silently drops any other file id
+and still sends the message.}
 }
 \value{
 Invisibly, a \strong{list of conversations}, one element per
@@ -83,6 +94,18 @@ any repair); otherwise they are parsed from the Canvas POST response. With
 \description{
 Create a Canvas Inbox conversation
 }
+\section{Attachments}{
+
+Canvas silently drops attachments it will not accept, so every
+attachment id (uploaded from \code{attachments} or given in \code{attachment_ids}) is
+checked on the sent message: on the stored conversation read during
+verification when \code{verify = TRUE}, otherwise on the POST response. If any
+is missing, \code{create_conversation()} stops with an error naming the missing
+ids. The message has already been sent by then, and attachments cannot be
+added to it afterwards. With \code{mode = "async"} Canvas returns no
+conversation, so attachments cannot be checked and a warning says so.
+}
+
 \examples{
 \dontrun{
 create_conversation(17, "Welcome", "Welcome to the course", course_id = 20)
@@ -91,5 +114,8 @@ create_conversation(
   c(17, 18), "Welcome", "Welcome to the course", course_id = 20,
   group_conversation = TRUE
 )
+# With a file attached
+create_conversation(17, "Syllabus", "The syllabus is attached.",
+                    course_id = 20, attachments = "syllabus.pdf")
 }
 }

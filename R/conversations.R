@@ -193,6 +193,23 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' missing. Defaults to 3, so verification takes about
 #' `verify_delay * verify_reads` seconds (15 by default), and twice that after
 #' a repair.
+#' @param attachments Optional paths to local files to attach. Each is uploaded
+#' with [upload_conversation_attachment()] before anything is sent, so a failed
+#' upload sends no message.
+#' @param attachment_ids Optional ids of files already uploaded to your
+#' `"conversation attachments"` folder, for example with
+#' [upload_conversation_attachment()]. Canvas silently drops any other file id
+#' and still sends the message.
+#'
+#' @section Attachments:
+#' Canvas silently drops attachments it will not accept, so every
+#' attachment id (uploaded from `attachments` or given in `attachment_ids`) is
+#' checked on the sent message: on the stored conversation read during
+#' verification when `verify = TRUE`, otherwise on the POST response. If any
+#' is missing, `create_conversation()` stops with an error naming the missing
+#' ids. The message has already been sent by then, and attachments cannot be
+#' added to it afterwards. With `mode = "async"` Canvas returns no
+#' conversation, so attachments cannot be checked and a warning says so.
 #'
 #' @return Invisibly, a **list of conversations**, one element per
 #' conversation Canvas created, even when there is only one (a group
@@ -212,6 +229,9 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #'   c(17, 18), "Welcome", "Welcome to the course", course_id = 20,
 #'   group_conversation = TRUE
 #' )
+#' # With a file attached
+#' create_conversation(17, "Syllabus", "The syllabus is attached.",
+#'                     course_id = 20, attachments = "syllabus.pdf")
 #' }
 create_conversation <- function(recipient_ids, subject = NULL, body,
                                 course_id = NULL,
@@ -221,7 +241,9 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
                                 verify = TRUE,
                                 repair = TRUE,
                                 verify_delay = 5,
-                                verify_reads = 3) {
+                                verify_reads = 3,
+                                attachments = NULL,
+                                attachment_ids = NULL) {
   if (length(recipient_ids) == 0) {
     stop("Provide at least one recipient id.", call. = FALSE)
   }
@@ -244,6 +266,8 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
     stop("`verify_reads` must be a single whole number of at least 1.",
          call. = FALSE)
   }
+  # Upload before sending, so that a failed upload sends nothing.
+  attachment_ids <- conversation_attachment_ids(attachments, attachment_ids)
 
   args <- c(
     iter_args_list(as.character(recipient_ids), "recipients[]"),
@@ -256,21 +280,37 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
       context_code = canvas_context_code(course_id, "course")
     )
   )
+  args <- c(args, iter_args_list(attachment_ids, "attachment_ids[]"))
   response <- canvas_query(make_canvas_url("conversations"), args, "POST")
   conversations <- parse_canvas_json(response)
-  if (!isTRUE(verify) || identical(mode, "async")) {
+  if (identical(mode, "async")) {
+    if (length(attachment_ids) > 0) {
+      warning("Canvas returns no conversation for `mode = \"async\"`, so ",
+              "the attachments could not be checked.", call. = FALSE)
+    }
+    return(invisible(conversations))
+  }
+  if (!isTRUE(verify)) {
+    check_message_attachments(conversations, attachment_ids)
     return(invisible(conversations))
   }
 
+  conversation_ids <- purrr::map(conversations, "id") %>%
+    unlist(use.names = FALSE)
   expected <- as.character(recipient_ids)
   expected <- unique(expected[stringr::str_detect(expected, "^[0-9]+$")])
-  if (length(expected) == 0) return(invisible(conversations))
+  if (length(expected) == 0) {
+    if (length(attachment_ids) > 0) {
+      conversations <- purrr::map(conversation_ids, get_conversation,
+                                  auto_mark_as_read = FALSE)
+      check_message_attachments(conversations, attachment_ids)
+    }
+    return(invisible(conversations))
+  }
 
   # The POST response can list recipients that Canvas did not store, and the
   # stored participants can change shortly after the POST (both observed
   # 2026-12-10), so verify against several delayed reads of each conversation.
-  conversation_ids <- purrr::map(conversations, "id") %>%
-    unlist(use.names = FALSE)
   # Read `verify_reads` times, `verify_delay` seconds apart, stopping at the
   # first read that is missing anyone.
   verify_stored <- function() {
@@ -286,7 +326,10 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
   verified <- verify_stored()
   conversations <- verified$conversations
   missing <- verified$missing
-  if (length(missing) == 0) return(invisible(conversations))
+  if (length(missing) == 0) {
+    check_message_attachments(conversations, attachment_ids)
+    return(invisible(conversations))
+  }
 
   if (isTRUE(group_conversation) && isTRUE(repair) &&
       length(conversation_ids) == 1) {
@@ -306,6 +349,7 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
         " after adding them with add_conversation_recipients()."
       ), call. = FALSE)
     }
+    check_message_attachments(conversations, attachment_ids)
     return(invisible(conversations))
   }
 
@@ -315,6 +359,7 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
     " in conversation(s) ",
     stringr::str_c(conversation_ids, collapse = ", "), "."
   ), call. = FALSE)
+  check_message_attachments(conversations, attachment_ids)
   invisible(conversations)
 }
 
@@ -359,10 +404,8 @@ missing_recipients <- function(conversations, expected) {
       participants <- purrr::map(conversation$participants, "id") %>%
         unlist(use.names = FALSE) %>%
         as.character()
-      messages <- purrr::discard(conversation$messages,
-                                 function(m) isTRUE(m$generated))
-      if (length(messages) == 0) return(participants)
-      original <- messages[[length(messages)]]
+      original <- conversation_message(conversation, "original")
+      if (is.null(original)) return(participants)
       in_message <- c(original$author_id,
                       unlist(original$participating_user_ids)) %>%
         as.character()
@@ -371,6 +414,78 @@ missing_recipients <- function(conversations, expected) {
     unlist(use.names = FALSE) %>%
     as.character()
   setdiff(expected, present)
+}
+
+# The original (oldest) or newest message of a conversation, ignoring
+# messages Canvas generates, for example when people are added. Canvas lists
+# messages newest first.
+conversation_message <- function(conversation, which = c("original", "newest")) {
+  which <- match.arg(which)
+  messages <- purrr::discard(conversation$messages,
+                             function(m) isTRUE(m$generated))
+  if (length(messages) == 0) return(NULL)
+  if (identical(which, "original")) messages[[length(messages)]] else messages[[1]]
+}
+
+# Validate attachment arguments, upload local files, and return the combined,
+# de-duplicated file ids as character. Every path is checked before the first
+# upload.
+conversation_attachment_ids <- function(attachments, attachment_ids) {
+  if (!is.null(attachments)) {
+    if (!is.character(attachments) || anyNA(attachments)) {
+      stop("`attachments` must be a character vector of file paths.",
+           call. = FALSE)
+    }
+    purrr::walk(attachments, .rcanvas_check_upload_file)
+  }
+  ids <- .rcanvas_id_chr(attachment_ids)
+  if (anyNA(ids) || !all(stringr::str_detect(ids, "^[0-9]+$"))) {
+    stop("`attachment_ids` must be Canvas file ids.", call. = FALSE)
+  }
+  uploaded <- purrr::map_chr(attachments, function(path) {
+    .rcanvas_id_chr(upload_conversation_attachment(path)$id)
+  })
+  unique(c(uploaded, ids))
+}
+
+# Ids as character, without scientific notation (as.character(1e5) is
+# "1e+05").
+.rcanvas_id_chr <- function(x) {
+  if (is.null(x) || length(x) == 0) return(character())
+  vapply(as.list(x), function(v) {
+    v <- unlist(v, use.names = FALSE)
+    if (length(v) != 1 || is.na(v)) return(NA_character_)
+    if (is.numeric(v)) format(v, scientific = FALSE, trim = TRUE) else as.character(v)
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# Canvas keeps only attachment ids found in the sender's "conversation
+# attachments" folder and silently drops the rest, still sending the message
+# (ConversationMessage#attachment_ids=). Check that every expected id is on
+# the message, and stop otherwise: an attachment cannot be added later.
+check_message_attachments <- function(conversations, expected,
+                                      which = "original") {
+  if (length(expected) == 0) return(invisible(TRUE))
+  problems <- purrr::map(conversations, function(conversation) {
+    message <- conversation_message(conversation, which)
+    present <- if (is.null(message)) character() else
+      .rcanvas_id_chr(purrr::map(message$attachments, "id"))
+    missing <- setdiff(expected, present)
+    if (length(missing) == 0) return(NULL)
+    list(id = conversation$id %||% NA, missing = missing)
+  }) %>%
+    purrr::compact()
+  if (length(problems) == 0) return(invisible(TRUE))
+
+  missing <- unique(unlist(purrr::map(problems, "missing")))
+  ids <- .rcanvas_id_chr(purrr::map(problems, "id"))
+  stop(stringr::str_c(
+    "Canvas did not attach file id(s) ", stringr::str_c(missing, collapse = ", "),
+    " to the message in conversation(s) ", stringr::str_c(ids, collapse = ", "),
+    ". The message was sent without them, and attachments cannot be added ",
+    "afterwards. Canvas only attaches files in the sender's ",
+    "\"conversation attachments\" folder (see upload_conversation_attachment())."
+  ), call. = FALSE)
 }
 
 #' Reply to a Canvas Inbox conversation
@@ -383,6 +498,14 @@ missing_recipients <- function(conversations, expected) {
 #' all current recipients.
 #' @param included_message_ids Optional message ids from the conversation to
 #' include for newly added recipients.
+#' @param attachments Optional paths to local files to attach, uploaded with
+#' [upload_conversation_attachment()] before the reply is sent.
+#' @param attachment_ids Optional ids of files already in your
+#' `"conversation attachments"` folder.
+#'
+#' @details When there are attachments, the reply in the Canvas response is
+#' checked for every attachment id, and an error names any that Canvas
+#' dropped (see [create_conversation()]). The reply has been sent by then.
 #'
 #' @return The Canvas API response, invisibly.
 #' @md
@@ -391,19 +514,27 @@ missing_recipients <- function(conversations, expected) {
 #' @examples
 #' \dontrun{reply_conversation(12345, "Thank you for the update.")}
 reply_conversation <- function(conversation_id, body, recipient_ids = NULL,
-                               included_message_ids = NULL) {
+                               included_message_ids = NULL,
+                               attachments = NULL, attachment_ids = NULL) {
   stopifnot(length(conversation_id) == 1, length(body) == 1)
+  # Upload before sending, so that a failed upload sends nothing.
+  attachment_ids <- conversation_attachment_ids(attachments, attachment_ids)
 
   args <- c(
     list(body = body),
     iter_args_list(recipient_ids, "recipients[]"),
-    iter_args_list(included_message_ids, "included_messages[]")
+    iter_args_list(included_message_ids, "included_messages[]"),
+    iter_args_list(attachment_ids, "attachment_ids[]")
   )
   response <- canvas_query(
     make_canvas_url("conversations", conversation_id, "add_message"),
     args,
     "POST"
   )
+  if (length(attachment_ids) > 0) {
+    check_message_attachments(list(parse_canvas_json(response)),
+                              attachment_ids, which = "newest")
+  }
   invisible(response)
 }
 

@@ -60,6 +60,154 @@ upload_file <- function(url, file_name, parent_folder_id = NULL, parent_folder_p
                        body = upload_params))
 }
 
+#' Upload a file to use as a Canvas Inbox attachment
+#'
+#' Uploads a local file to your own Canvas files, in the
+#' `"conversation attachments"` folder, so it can be attached to a Canvas
+#' Inbox message with `create_conversation(attachment_ids = )` or
+#' `reply_conversation(attachment_ids = )`. Canvas only attaches files from
+#' the sender's `"conversation attachments"` folder; any other file id is
+#' silently dropped from the message. [create_conversation()] and
+#' [reply_conversation()] call this for you when given `attachments`.
+#'
+#' The folder is created under "My Files" if it does not exist. A file with
+#' the same name is not overwritten: Canvas renames the new upload.
+#'
+#' @param file_name Path to a local file. The Canvas file name is its base
+#' name.
+#'
+#' @return Invisibly, the Canvas File object as a list. Its id is `$id`.
+#' @md
+#' @export
+#'
+#' @examples
+#' \dontrun{
+#' file <- upload_conversation_attachment("syllabus.pdf")
+#' reply_conversation(12345, "The syllabus is attached.",
+#'                    attachment_ids = file$id)
+#' }
+upload_conversation_attachment <- function(file_name) {
+  invisible(canvas_upload(
+    make_canvas_url("users", "self", "files"),
+    file_name,
+    list(parent_folder_path = "conversation attachments",
+         on_duplicate = "rename")
+  ))
+}
+
+# Canvas's three-step file upload
+# (https://canvas.instructure.com/doc/api/file.file_uploads.html).
+# Step 1 asks Canvas, with the API token, for an upload URL; steps 2 and 3,
+# shared with other uploads that receive an upload URL from Canvas (such as a
+# content migration's pre_attachment), are in canvas_upload_to(). Returns the
+# parsed Canvas File object.
+canvas_upload <- function(init_url, file_name, args = list()) {
+  .rcanvas_check_upload_file(file_name)
+  init_args <- c(list(name = basename(file_name),
+                      size = file.info(file_name)$size),
+                 sc(args))
+  response <- canvas_query(init_url, init_args, "POST", check = FALSE)
+  .rcanvas_upload_stop_unless(response, "Canvas refused the upload request for ",
+                              file_name)
+  canvas_upload_to(parse_canvas_json(response), file_name)
+}
+
+# Steps 2 and 3. `pre` holds `upload_url` and `upload_params`, as returned by
+# step 1. Step 2 posts every upload param as a multipart form field, then the
+# file as the last field, with no Canvas token (the URL can be S3 or inst-fs)
+# and without following redirects. A 3xx is confirmed by a GET of its
+# Location with the token, but only if the Location is on the Canvas origin.
+canvas_upload_to <- function(pre, file_name) {
+  upload_url <- pre$upload_url
+  if (!is.character(upload_url) || length(upload_url) != 1 || !nzchar(upload_url)) {
+    stop("Canvas did not return an upload URL for ", file_name, ".",
+         call. = FALSE)
+  }
+  params <- sc(pre$upload_params %||% list())
+  params <- purrr::map(params, function(x) paste(as.character(x), collapse = ","))
+  body <- c(params, list(file = httr::upload_file(file_name)))
+
+  response <- .rcanvas_http_post(
+    upload_url, body,
+    c(httr::config(followlocation = 0L),
+      httr::user_agent("rcanvas - https://github.com/daranzolin/rcanvas"))
+  )
+  status <- httr::status_code(response)
+
+  if (status >= 300 && status < 400) {
+    location <- httr::headers(response)[["location"]]
+    if (is.null(location) || !nzchar(location)) {
+      stop("Uploading ", file_name, " returned HTTP ", status,
+           " without a Location to confirm the upload.", call. = FALSE)
+    }
+    location <- .rcanvas_absolute_canvas_url(location)
+    if (!identical(.rcanvas_origin(location), .rcanvas_origin(canvas_url()))) {
+      stop("Uploading ", file_name, " redirected to ",
+           .rcanvas_origin(location), ", which is not the Canvas origin ",
+           .rcanvas_origin(canvas_url()),
+           ". The upload was not confirmed.", call. = FALSE)
+    }
+    response <- canvas_query(location, NULL, "GET", check = FALSE)
+    .rcanvas_upload_stop_unless(response, "Canvas did not confirm the upload of ",
+                                file_name)
+  } else {
+    .rcanvas_upload_stop_unless(response, "Uploading ", file_name, " failed")
+  }
+
+  file <- tryCatch(parse_canvas_json(response), error = function(e) NULL)
+  if (!is.list(file) || is.null(file$id)) {
+    stop("Canvas did not return a File object with an id for ", file_name,
+         ".", call. = FALSE)
+  }
+  file
+}
+
+# The upload in step 2, kept separate so tests can inspect it.
+.rcanvas_http_post <- function(url, body, config) {
+  httr::POST(url, body = body, encode = "multipart", config)
+}
+
+.rcanvas_check_upload_file <- function(file_name) {
+  if (!is.character(file_name) || length(file_name) != 1 || is.na(file_name)) {
+    stop("`file_name` must be a single file path.", call. = FALSE)
+  }
+  if (!file.exists(file_name) || dir.exists(file_name)) {
+    stop("File not found: ", file_name, call. = FALSE)
+  }
+  invisible(file_name)
+}
+
+.rcanvas_upload_stop_unless <- function(response, ...) {
+  status <- httr::status_code(response)
+  if (status >= 200 && status < 300) return(invisible(response))
+  details <- tryCatch(canvas_error_messages(response),
+                      error = function(e) character())
+  stop(..., " (HTTP ", status, ")",
+       if (length(details) > 0) stringr::str_c(": ", stringr::str_c(details, collapse = "; ")),
+       ".", call. = FALSE)
+}
+
+.rcanvas_origin <- function(url) {
+  parts <- httr::parse_url(url)
+  scheme <- tolower(parts$scheme %||% "")
+  host <- tolower(parts$hostname %||% "")
+  port <- parts$port
+  if (is.null(port) || !nzchar(port)) {
+    port <- switch(scheme, https = "443", http = "80", "")
+  }
+  stringr::str_c(scheme, "://", host, ":", port)
+}
+
+# Canvas may answer with a path relative to its own host.
+.rcanvas_absolute_canvas_url <- function(location) {
+  if (grepl("^/", location) && !grepl("^//", location)) {
+    parts <- httr::parse_url(canvas_url())
+    port <- if (!is.null(parts$port) && nzchar(parts$port)) stringr::str_c(":", parts$port) else ""
+    return(stringr::str_c(parts$scheme, "://", parts$hostname, port, location))
+  }
+  location
+}
+
 #' Create a course folder
 #'
 #' @param course_id a valid course id
