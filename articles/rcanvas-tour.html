@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>A tour of rcanvas</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">A tour of rcanvas</h1>
+<h3 class="subtitle">Reading and managing a Canvas course from R</h3>
+<h4 class="date">December 2026</h4>
+
+
+<div id="TOC">
+<ul>
+<li><a href="#installation-and-setup" id="toc-installation-and-setup">Installation and setup</a>
+<ul>
+<li><a href="#your-api-token" id="toc-your-api-token">Your API
+token</a></li>
+<li><a href="#your-institutions-canvas" id="toc-your-institutions-canvas">Your institution’s Canvas</a></li>
+</ul></li>
+<li><a href="#finding-courses-and-people" id="toc-finding-courses-and-people">Finding courses and people</a></li>
+<li><a href="#assignments-and-quizzes" id="toc-assignments-and-quizzes">Assignments and quizzes</a>
+<ul>
+<li><a href="#changing-dates-and-settings-writes" id="toc-changing-dates-and-settings-writes">Changing dates and settings
+(writes)</a></li>
+</ul></li>
+<li><a href="#reading-the-gradebook" id="toc-reading-the-gradebook">Reading the gradebook</a></li>
+<li><a href="#writing-grades-back-writes" id="toc-writing-grades-back-writes">Writing grades back
+(writes)</a></li>
+<li><a href="#communicating-with-students-writes" id="toc-communicating-with-students-writes">Communicating with students
+(writes)</a>
+<ul>
+<li><a href="#announcements" id="toc-announcements">Announcements</a></li>
+<li><a href="#inbox-messages" id="toc-inbox-messages">Inbox
+messages</a></li>
+<li><a href="#attachments" id="toc-attachments">Attachments</a></li>
+</ul></li>
+<li><a href="#content-files-pages-and-modules" id="toc-content-files-pages-and-modules">Content: files, pages and
+modules</a>
+<ul>
+<li><a href="#importing-a-quiz-from-a-qti-file-writes" id="toc-importing-a-quiz-from-a-qti-file-writes">Importing a quiz from a
+QTI file (writes)</a></li>
+</ul></li>
+<li><a href="#analytics" id="toc-analytics">Analytics</a></li>
+<li><a href="#anything-else-do_query" id="toc-anything-else-do_query">Anything else:
+<code>do_query()</code></a></li>
+<li><a href="#design-notes" id="toc-design-notes">Design notes</a></li>
+</ul>
+</div>
+
+<p>rcanvas is an R client for the <a href="https://www.instructure.com/canvas">Canvas LMS</a> REST API. It
+turns Canvas into something you can script: pull rosters, assignments
+and gradebooks into data frames; change due dates and quiz windows; post
+announcements and inbox messages; and write grades back in bulk, with
+each write checked against what Canvas actually stored.</p>
+<p>This tour walks through a typical term for an instructor of a large
+course. Every function shown is exported by the package; see the
+reference pages for the full argument lists.</p>
+<blockquote>
+<p><strong>Nothing here runs against a real Canvas.</strong> The code
+chunks are not evaluated, and the printed output is illustrative, using
+invented courses and people. Functions that <em>change</em> Canvas are
+marked <strong>writes</strong>.</p>
+</blockquote>
+<div id="installation-and-setup" class="section level1">
+<h1>Installation and setup</h1>
+<p>rcanvas is installed from GitHub. Its readers return data frames, so
+they fit straight into a tidyverse workflow; the examples below use
+dplyr, purrr and readr with R’s native pipe <code>|&gt;</code>.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># install.packages(&quot;remotes&quot;)</span></span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>remotes<span class="sc">::</span><span class="fu">install_github</span>(<span class="st">&quot;daranzolin/rcanvas&quot;</span>)</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a></span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a><span class="fu">library</span>(rcanvas)</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="fu">library</span>(dplyr)    <span class="co"># the examples use tidyverse verbs and the native pipe</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="fu">library</span>(purrr)</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="fu">library</span>(readr)</span></code></pre></div>
+<div id="your-api-token" class="section level2">
+<h2>Your API token</h2>
+<p>Create a token in Canvas under <strong>Account → Settings → Approved
+Integrations → New Access Token</strong>. Store it once in your
+operating system’s keyring:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">set_canvas_token</span>(<span class="st">&quot;PASTE-YOUR-TOKEN-HERE&quot;</span>) <span class="co"># run once, in the console only</span></span></code></pre></div>
+<p>Never put the token in a script or commit it to version control. On a
+server or in scheduled jobs, where no interactive keyring is available,
+use keyring’s environment-variable backend instead and supply the token
+from your secret store:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># In the job&#39;s environment, not in the script:</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="co">#   R_KEYRING_BACKEND=env</span></span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a><span class="co">#   rcanvas_CANVAS_API_TOKEN=&lt;token&gt;</span></span></code></pre></div>
+</div>
+<div id="your-institutions-canvas" class="section level2">
+<h2>Your institution’s Canvas</h2>
+<p>Set the domain at the start of every session:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">set_canvas_domain</span>(<span class="st">&quot;https://canvas.example.edu&quot;</span>)</span></code></pre></div>
+</div>
+</div>
+<div id="finding-courses-and-people" class="section level1">
+<h1>Finding courses and people</h1>
+<p><code>get_course_list()</code> returns every course you can see, one
+row per course. <code>search_courses()</code> searches the public course
+index.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>courses <span class="ot">&lt;-</span> <span class="fu">get_course_list</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="fu">select</span>(id, name, course_code, workflow_state)</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>courses</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 3 × 4
+#&gt;      id name                                course_code workflow_state
+#&gt;   &lt;int&gt; &lt;chr&gt;                               &lt;chr&gt;       &lt;chr&gt;
+#&gt; 1 41027 Introduction to Statistics (Fall)   STAT 1300   available
+#&gt; 2 41031 Research Methods (Fall)             SOC 3310    available
+#&gt; 3 38870 Introduction to Statistics (Spring) STAT 1300   completed</code></pre>
+<p><code>get_course_items()</code> is the workhorse for course content.
+Ask for an <code>item</code> such as <code>&quot;enrollments&quot;</code>,
+<code>&quot;users&quot;</code>, <code>&quot;assignments&quot;</code>,
+<code>&quot;modules&quot;</code>, <code>&quot;pages&quot;</code>, <code>&quot;files&quot;</code> or
+<code>&quot;discussion_topics&quot;</code>:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>course_id <span class="ot">&lt;-</span> <span class="dv">41027</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>students <span class="ot">&lt;-</span> <span class="fu">get_course_items</span>(course_id, <span class="st">&quot;enrollments&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  <span class="fu">filter</span>(type <span class="sc">==</span> <span class="st">&quot;StudentEnrollment&quot;</span>, enrollment_state <span class="sc">==</span> <span class="st">&quot;active&quot;</span>)</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>students <span class="sc">|&gt;</span> <span class="fu">count</span>(course_section_id)</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 2 × 2
+#&gt;   course_section_id     n
+#&gt;               &lt;int&gt; &lt;int&gt;
+#&gt; 1             90311   206
+#&gt; 2             90312   206</code></pre>
+<p>Paging is handled for you: large classes come back as a single data
+frame. rcanvas follows the “next page” links Canvas returns, exactly as
+given, and stops with an error if a later page fails, so a roster is
+never silently cut short.</p>
+</div>
+<div id="assignments-and-quizzes" class="section level1">
+<h1>Assignments and quizzes</h1>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>assignments <span class="ot">&lt;-</span> <span class="fu">get_assignment_list</span>(course_id) <span class="sc">|&gt;</span></span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="fu">select</span>(id, name, due_at, points_possible, published)</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>assignments</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 3 × 5
+#&gt;       id name          due_at               points_possible published
+#&gt;    &lt;int&gt; &lt;chr&gt;         &lt;chr&gt;                          &lt;dbl&gt; &lt;lgl&gt;
+#&gt; 1 702114 Problem Set 1 2026-09-14T04:59:00Z              20 TRUE
+#&gt; 2 702115 Midterm       2026-10-16T04:59:00Z             100 TRUE
+#&gt; 3 702116 Final Exam    &lt;NA&gt;                             100 FALSE</code></pre>
+<p>Classic quizzes have their own reader. <code>search_term</code>
+filters by title:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">get_course_quizzes</span>(course_id, <span class="at">search_term =</span> <span class="st">&quot;Exam&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="fu">select</span>(id, title, unlock_at, lock_at, time_limit, ip_filter)</span></code></pre></div>
+<div id="changing-dates-and-settings-writes" class="section level2">
+<h2>Changing dates and settings (writes)</h2>
+<p><code>update_assignment()</code> and
+<code>update_quiz_settings()</code> change dates and settings. Times are
+ISO 8601; using UTC (<code>Z</code>) avoids daylight-saving
+surprises.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="co"># Open the midterm makeup for one day, 8 a.m. to 6 p.m. Central (UTC-5)</span></span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="fu">update_quiz_settings</span>(course_id, <span class="at">quiz_id =</span> <span class="dv">81205</span>,</span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>                     <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-19T13:00:00Z&quot;</span>,</span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>                     <span class="at">due_at    =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>,</span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>                     <span class="at">lock_at   =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>)</span></code></pre></div>
+<p>Canvas requires <code>due_at</code> to fall inside the availability
+window. When it does not, <code>update_assignment()</code> reports
+Canvas’s validation message instead of silently succeeding:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">update_assignment</span>(course_id, <span class="dv">702115</span>, <span class="at">lock_at =</span> <span class="st">&quot;2026-10-01T05:00:00Z&quot;</span>)</span></code></pre></div>
+<pre><code>#&gt; Error: Canvas rejected the update to assignment 702115 in course 41027
+#&gt;   (HTTP 400): Due at must be between availability dates</code></pre>
+</div>
+</div>
+<div id="reading-the-gradebook" class="section level1">
+<h1>Reading the gradebook</h1>
+<p><code>get_course_gradebook()</code> returns one row per student per
+assignment, with scores, submission times and late/missing flags. It
+only reads Canvas.</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id)</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a></span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>grades <span class="sc">|&gt;</span></span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>  <span class="fu">group_by</span>(assignment_name) <span class="sc">|&gt;</span></span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">submitted =</span> <span class="fu">sum</span>(<span class="sc">!</span><span class="fu">is.na</span>(submitted_at)),</span>
+<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a>            <span class="at">median_score =</span> <span class="fu">median</span>(score, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a>            <span class="at">late =</span> <span class="fu">sum</span>(late, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code></pre></div>
+<p>For a large course, refresh an earlier snapshot incrementally. Only
+submissions that are new or regraded since the last call are
+fetched:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">write_rds</span>(grades, <span class="st">&quot;gradebook.rds&quot;</span>)   <span class="co"># keeps the snapshot&#39;s sync attributes</span></span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a></span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a><span class="co"># ... later the same week</span></span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id, <span class="at">previous =</span> <span class="fu">read_rds</span>(<span class="st">&quot;gradebook.rds&quot;</span>))</span></code></pre></div>
+<p>Timestamp-based updates cannot see every kind of change (for example
+a submission reset or an enrollment change), so run a full import
+periodically and always before final grading.</p>
+<p>Submissions for a single assignment or quiz come from
+<code>get_submissions()</code>. To work across several courses, map over
+them with purrr:</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a>midterm <span class="ot">&lt;-</span> <span class="fu">get_submissions</span>(course_id, <span class="st">&quot;assignments&quot;</span>, <span class="dv">702115</span>)</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a></span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>my_courses <span class="ot">&lt;-</span> <span class="fu">get_course_list</span>() <span class="sc">|&gt;</span> <span class="fu">filter</span>(workflow_state <span class="sc">==</span> <span class="st">&quot;available&quot;</span>)</span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a>rosters <span class="ot">&lt;-</span> my_courses<span class="sc">$</span>id <span class="sc">|&gt;</span></span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a>  <span class="fu">set_names</span>() <span class="sc">|&gt;</span></span>
+<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a>  <span class="fu">map</span>(\(id) <span class="fu">get_course_items</span>(id, <span class="st">&quot;enrollments&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb17-7"><a href="#cb17-7" tabindex="-1"></a>  <span class="fu">list_rbind</span>(<span class="at">names_to =</span> <span class="st">&quot;course_id&quot;</span>)</span></code></pre></div>
+</div>
+<div id="writing-grades-back-writes" class="section level1">
+<h1>Writing grades back (writes)</h1>
+<p><code>update_grades()</code> posts many grades in one call through
+Canvas’s bulk endpoint. It sends them in chunks, waits for each
+background job, and then <strong>re-reads the assignment to verify that
+every grade landed</strong> — Canvas can report a bulk job as completed
+while skipping individual students.</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>curved <span class="ot">&lt;-</span> grades <span class="sc">|&gt;</span></span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>  <span class="fu">filter</span>(assignment_id <span class="sc">==</span> <span class="dv">702115</span>, <span class="sc">!</span><span class="fu">is.na</span>(score)) <span class="sc">|&gt;</span></span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">grade =</span> <span class="fu">pmin</span>(score <span class="sc">+</span> <span class="dv">5</span>, <span class="dv">100</span>))      <span class="co"># a five-point curve, capped at 100</span></span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a></span>
+<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">update_grades</span>(course_id, <span class="at">assignment_id =</span> <span class="dv">702115</span>,</span>
+<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a>                     <span class="at">user_id =</span> curved<span class="sc">$</span>user_id, <span class="at">grade =</span> curved<span class="sc">$</span>grade)</span>
+<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a>res <span class="sc">|&gt;</span> <span class="fu">count</span>(verified)</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 1 × 2
+#&gt;   verified     n
+#&gt;   &lt;lgl&gt;    &lt;int&gt;
+#&gt; 1 TRUE       398</code></pre>
+<p>Grades may be points, percentages (<code>&quot;85%&quot;</code>) or letter
+grades, as you would type them in the gradebook.
+<code>update_grades()</code> never publishes an assignment and never
+releases grades. Under a manual posting policy, release (or re-hide)
+them explicitly for named students:</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a><span class="fu">post_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> curved<span class="sc">$</span>user_id)</span>
+<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a><span class="fu">hide_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> <span class="dv">5103</span>)</span></code></pre></div>
+<p>For one-off corrections, <code>grade_submission()</code> grades a
+single student, and <code>comment_submission()</code> adds a comment to
+a submission.</p>
+</div>
+<div id="communicating-with-students-writes" class="section level1">
+<h1>Communicating with students (writes)</h1>
+<div id="announcements" class="section level2">
+<h2>Announcements</h2>
+<p>Announcements can be saved as drafts, posted immediately, or
+scheduled:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a><span class="fu">create_announcement</span>(</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  course_id,</span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>  <span class="at">title   =</span> <span class="st">&quot;Midterm makeup: Monday, October 19&quot;</span>,</span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>  <span class="at">message =</span> <span class="st">&quot;&lt;p&gt;The makeup runs 8 a.m. to 6 p.m. in the Testing Center.&lt;/p&gt;&quot;</span>,</span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>  <span class="at">published =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a>  <span class="at">delayed_post_at =</span> <span class="st">&quot;2026-10-15T14:00:00Z&quot;</span>   <span class="co"># scheduled</span></span>
+<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a>)</span>
+<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a></span>
+<span id="cb21-9"><a href="#cb21-9" tabindex="-1"></a><span class="fu">get_announcements</span>(course_id, <span class="at">start_date =</span> <span class="st">&quot;2026-10-01&quot;</span>)</span></code></pre></div>
+</div>
+<div id="inbox-messages" class="section level2">
+<h2>Inbox messages</h2>
+<p><code>create_conversation()</code> sends a Canvas Inbox message.
+Setting <code>group_conversation = TRUE</code> puts everyone in one
+thread, which is useful for writing to a student and their teaching
+assistant together.</p>
+<p>Canvas finalizes conversation participants asynchronously and has
+been seen to drop a recipient a few seconds after accepting a message.
+rcanvas therefore <strong>verifies</strong> group conversations: it
+re-reads the stored conversation several times, adds back anyone Canvas
+left out, and stops with an error if someone is still missing.</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>conv <span class="ot">&lt;-</span> <span class="fu">create_conversation</span>(</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),        <span class="co"># student and TA</span></span>
+<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Your midterm makeup&quot;</span>,</span>
+<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;Hi Sam, the makeup is Monday, October 19. Your TA is copied here.&quot;</span>,</span>
+<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
+<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span></span>
+<span id="cb22-7"><a href="#cb22-7" tabindex="-1"></a>)</span>
+<span id="cb22-8"><a href="#cb22-8" tabindex="-1"></a>conv_id <span class="ot">&lt;-</span> <span class="fu">pluck</span>(conv, <span class="dv">1</span>, <span class="st">&quot;id&quot;</span>)   <span class="co"># the result is always a list of conversations</span></span></code></pre></div>
+<p>Follow up in the same thread, or read your inbox:</p>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;One more detail: bring your student ID.&quot;</span>)</span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a></span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>unread <span class="ot">&lt;-</span> <span class="fu">get_conversations</span>(<span class="at">scope =</span> <span class="st">&quot;unread&quot;</span>, <span class="at">course_id =</span> course_id) <span class="sc">|&gt;</span></span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a>  <span class="fu">select</span>(id, subject, last_message_at)</span>
+<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a></span>
+<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a>thread <span class="ot">&lt;-</span> <span class="fu">get_conversation</span>(unread<span class="sc">$</span>id[<span class="dv">1</span>])   <span class="co"># does not mark it as read</span></span></code></pre></div>
+</div>
+<div id="attachments" class="section level2">
+<h2>Attachments</h2>
+<p>Files can be attached to a new message or a reply. Local files given
+in <code>attachments</code> are uploaded first (a failed upload sends
+nothing), to your “conversation attachments” folder, which is the only
+place Canvas accepts message attachments from. Canvas silently drops any
+other file and still sends the message, so rcanvas checks the sent
+message and stops with an error if an attachment is missing.</p>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">create_conversation</span>(</span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),</span>
+<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Exam 2 study guide&quot;</span>,</span>
+<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;The study guide is attached.&quot;</span>,</span>
+<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
+<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a>  <span class="at">attachments =</span> <span class="st">&quot;exam2-study-guide.pdf&quot;</span></span>
+<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a>)</span>
+<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a></span>
+<span id="cb24-10"><a href="#cb24-10" tabindex="-1"></a><span class="co"># Or upload once and reuse the file id</span></span>
+<span id="cb24-11"><a href="#cb24-11" tabindex="-1"></a>guide <span class="ot">&lt;-</span> <span class="fu">upload_conversation_attachment</span>(<span class="st">&quot;exam2-study-guide.pdf&quot;</span>)</span>
+<span id="cb24-12"><a href="#cb24-12" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;Here it is again.&quot;</span>,</span>
+<span id="cb24-13"><a href="#cb24-13" tabindex="-1"></a>                   <span class="at">attachment_ids =</span> guide<span class="sc">$</span>id)</span></code></pre></div>
+</div>
+</div>
+<div id="content-files-pages-and-modules" class="section level1">
+<h1>Content: files, pages and modules</h1>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">upload_course_file</span>(course_id, <span class="st">&quot;syllabus.pdf&quot;</span>,</span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a>                   <span class="at">parent_folder_path =</span> <span class="st">&quot;course documents&quot;</span>)   <span class="co"># writes</span></span>
+<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a></span>
+<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a><span class="fu">create_wpage</span>(course_id, <span class="at">title =</span> <span class="st">&quot;Exam study guide&quot;</span>,</span>
+<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a>             <span class="at">body =</span> <span class="st">&quot;&lt;h2&gt;Topics&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;Sampling&lt;/li&gt;&lt;/ul&gt;&quot;</span>,</span>
+<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a>             <span class="at">published =</span> <span class="cn">TRUE</span>)                                 <span class="co"># writes</span></span>
+<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a></span>
+<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a>modules <span class="ot">&lt;-</span> <span class="fu">get_module_list</span>(course_id)</span></code></pre></div>
+<div id="importing-a-quiz-from-a-qti-file-writes" class="section level2">
+<h2>Importing a quiz from a QTI file (writes)</h2>
+<p><code>import_qti_file()</code> imports a local QTI zip, as exported
+by most test-bank tools, into a course. It uploads the file, waits for
+Canvas to finish the import, and returns the migration with any problems
+Canvas reported:</p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">import_qti_file</span>(course_id, <span class="st">&quot;midterm-bank.zip&quot;</span>,</span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>                       <span class="at">question_bank_name =</span> <span class="st">&quot;Midterm bank&quot;</span>)</span>
+<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>res<span class="sc">$</span>workflow_state</span>
+<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a></span>
+<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a><span class="co"># Any problems Canvas reported, one row per issue</span></span>
+<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a>res<span class="sc">$</span>issues <span class="sc">|&gt;</span> <span class="fu">map</span>(\(i) i[<span class="fu">c</span>(<span class="st">&quot;issue_type&quot;</span>, <span class="st">&quot;description&quot;</span>)]) <span class="sc">|&gt;</span> <span class="fu">bind_rows</span>()</span></code></pre></div>
+<pre><code>#&gt; [1] &quot;completed&quot;
+#&gt; # A tibble: 0 × 0</code></pre>
+<p>If Canvas fails the import, or it is still running after
+<code>timeout</code> seconds, the function stops with the migration id
+and Canvas’s list of issues.</p>
+<p>Other helpers create assignments
+(<code>create_course_assignment()</code>), copy content between courses
+(<code>create_course_content_migration()</code>), manage groups
+(<code>add_groups()</code>, <code>add_group_users()</code>), and edit
+quiz questions (<code>create_quiz_question()</code>,
+<code>update_quiz_question()</code>).</p>
+</div>
+</div>
+<div id="analytics" class="section level1">
+<h1>Analytics</h1>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a><span class="fu">get_course_analytics_data</span>(course_id, <span class="at">type =</span> <span class="st">&quot;student_summaries&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb28-2"><a href="#cb28-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb28-3"><a href="#cb28-3" tabindex="-1"></a>  <span class="fu">select</span>(id, page_views, participations) <span class="sc">|&gt;</span></span>
+<span id="cb28-4"><a href="#cb28-4" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(page_views))</span></code></pre></div>
+<p><code>get_user_page_views()</code> returns a user’s page views over a
+time range. Canvas restricts this endpoint to account administrators;
+with an instructor token, rcanvas explains the 403 rather than returning
+an empty result.</p>
+</div>
+<div id="anything-else-do_query" class="section level1">
+<h1>Anything else: <code>do_query()</code></h1>
+<p>The Canvas API is large. For endpoints without a dedicated function,
+<code>do_query()</code> handles authentication and pagination:</p>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a>sections <span class="ot">&lt;-</span> <span class="fu">do_query</span>(<span class="fu">c</span>(<span class="st">&quot;courses&quot;</span>, course_id, <span class="st">&quot;sections&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>()</span></code></pre></div>
+</div>
+<div id="design-notes" class="section level1">
+<h1>Design notes</h1>
+<p>A few principles run through the package, especially in the functions
+that write:</p>
+<ul>
+<li><strong>Verify writes.</strong> Bulk grading, grade visibility,
+group messages and attachments re-read Canvas afterwards and report
+anything that did not take effect, instead of trusting a
+<code>200 OK</code>.</li>
+<li><strong>Never widen a request.</strong> <code>post_grades()</code>
+and <code>hide_grades()</code> require explicit student ids; an empty
+vector never means “everyone”. <code>update_grades()</code> refuses
+unpublished assignments rather than publishing them.</li>
+<li><strong>Surface Canvas’s reasons.</strong> Validation errors are
+returned with Canvas’s own message, so a rejected date or setting is
+visible at once.</li>
+<li><strong>Read-only by default.</strong> Readers such as
+<code>get_course_gradebook()</code> and <code>get_conversation()</code>
+do not change anything, including read/unread state.</li>
+</ul>
+<p>Bug reports and contributions are welcome at <a href="https://github.com/daranzolin/rcanvas/issues" class="uri">https://github.com/daranzolin/rcanvas/issues</a>.</p>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>
