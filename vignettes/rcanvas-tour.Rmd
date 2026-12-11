@@ -159,6 +159,27 @@ get_course_quizzes(course_id, search_term = "Exam") |>
   select(id, title, unlock_at, lock_at, time_limit, ip_filter)
 ```
 
+## Looking inside a quiz
+
+`get_quiz()` returns one classic quiz's settings as a list, and
+`get_quiz_questions()` returns its questions as a data frame.
+`reorder_quiz_items()` sets the order of questions and question groups.
+
+```{r}
+midterm_quiz <- get_quiz(course_id, 88120)
+midterm_quiz[c("title", "time_limit", "allowed_attempts", "lock_at")]
+
+questions <- get_quiz_questions(course_id, 88120) |>
+  as_tibble() |>
+  select(id, position, question_name, question_type, points_possible)
+
+# Sort the questions by name   (writes)
+questions |>
+  arrange(question_name) |>
+  pull(id) |>
+  reorder_quiz_items(course_id, 88120, item_ids = _)
+```
+
 ## Changing dates and settings  (writes)
 
 `update_assignment()` and `update_quiz_settings()` change dates and settings.
@@ -259,6 +280,21 @@ grades <- get_course_gradebook(course_id, previous = read_rds("gradebook.rds"))
 Timestamp-based updates cannot see every kind of change (for example a
 submission reset or an enrollment change), so run a full import periodically
 and always before final grading.
+
+`get_course_submissions()` reads submissions for many assignments in one
+paged request, rather than one request per assignment. Filter it by
+assignment, student, or by what was submitted or graded since a given time:
+
+```{r}
+this_week <- get_course_submissions(
+  course_id,
+  assignment_ids = c(702114, 702115),
+  submitted_since = "2026-10-12T05:00:00Z"
+)
+
+this_week |>
+  count(assignment_id, workflow_state)
+```
 
 Submissions for a single assignment or quiz come from `get_submissions()`.
 To work across several courses, map over them with purrr:
@@ -363,6 +399,16 @@ unread <- get_conversations(scope = "unread", course_id = course_id) |>
 thread <- get_conversation(unread$id[1])   # does not mark it as read
 ```
 
+To add someone to an existing group conversation, for example a TA who
+should have been copied from the start, use `add_conversation_recipients()`.
+
+```{r}
+add_conversation_recipients(conv_id, recipient_ids = 6620)
+
+get_conversation(conv_id)$participants |>
+  map_chr("name")                       # check who is in the thread now
+```
+
 ## Attachments
 
 Files can be attached to a new message or a reply. Local files given in
@@ -424,6 +470,40 @@ create_wpage(course_id, title = "Exam study guide",
              published = TRUE)                                 # writes
 
 modules <- get_module_list(course_id)
+```
+
+To build a module, create it, look up its id, then add items to it. Pages are
+linked by their URL slug; assignments, quizzes, files and discussions by id.
+
+```{r}
+create_canvas_module(course_id, "Week 7: Sampling",
+                     unlock_at = "2026-10-05T05:00:00Z")   # writes
+
+week7 <- get_module_list(course_id) |>
+  filter(name == "Week 7: Sampling") |>
+  pull(id)
+
+create_canvas_module_item(course_id, week7, type = "Page",
+                          page_url = "exam-study-guide")        # writes
+create_canvas_module_item(course_id, week7, type = "Assignment",
+                          content_id = 702114)                  # writes
+```
+
+## Discussions
+
+`get_discussions_context()` lists a course's (or a group's) discussion
+topics; `get_discussion_id()` reads one, and `update_discussion_id()` replaces
+its prompt.
+
+```{r}
+discussions <- get_discussions_context(course_id) |>
+  as_tibble() |>
+  select(id, title, posted_at, discussion_subentry_count)
+
+get_discussion_id(discussions$id[1], course_id)
+
+update_discussion_id(discussions$id[1], course_id,
+                     message = "<p>Reply to two classmates by Friday.</p>")  # writes
 ```
 
 ## Importing a quiz from a QTI file  (writes)
