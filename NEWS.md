@@ -1,5 +1,19 @@
 # rcanvas 0.9.3
 
+* Add `download_file()` to save a Canvas file, given its id or a Canvas File
+  object such as an Inbox message or submission attachment (whose `url`
+  carries a verifier, so it is used when present). The file is named by its
+  `display_name`, reduced to a safe base name that cannot leave `dest_dir`;
+  an existing file is not replaced unless `overwrite = TRUE`; and the
+  download goes to a temporary file that is renamed only on success.
+  Redirects are followed by hand (at most five), with the Canvas token sent
+  only to the Canvas origin, never to file storage such as S3 or inst-fs. An
+  HTTP error, an HTML page where another file type was expected (such as a
+  login page), or a size different from the file's `size` is an error. New
+  `download_conversation_attachments()` saves every attachment of a
+  conversation, without marking it read, and returns a data frame of what was
+  saved; clashing names get the file id appended.
+
 * Add `import_qti_file()` to import a local QTI `.zip` into a course: it
   creates a `qti_converter` content migration (with optional
   `settings[question_bank_name]`, `settings[question_bank_id]` and
