@@ -98,11 +98,16 @@ Create a Canvas Inbox conversation
 
 Canvas silently drops attachments it will not accept, so every
 attachment id (uploaded from \code{attachments} or given in \code{attachment_ids}) is
-checked on the sent message: on the stored conversation read during
-verification when \code{verify = TRUE}, otherwise on the POST response. If any
-is missing, \code{create_conversation()} stops with an error naming the missing
-ids. The message has already been sent by then, and attachments cannot be
-added to it afterwards. With \code{mode = "async"} Canvas returns no
+checked on the message just sent: in the stored conversation read during
+verification when \code{verify = TRUE}, otherwise in the POST response (or, when
+Canvas returns no message, as for several private conversations, one read
+of the stored conversation). Canvas can add the message to an existing
+private conversation, so the message is found by the id Canvas returned
+for it, or else as the newest message from the sender. If any attachment is
+missing, \code{create_conversation()} stops with an error naming the missing
+ids; if the message cannot be found, the error says the attachments could
+not be checked. Either way the message has already been sent, and
+attachments cannot be added to it afterwards. With \code{mode = "async"} Canvas returns no
 conversation, so attachments cannot be checked and a warning says so.
 }
 
