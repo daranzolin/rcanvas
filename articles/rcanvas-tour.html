@@ -353,6 +353,7 @@ token</a></li>
 <li><a href="#finding-courses-and-people" id="toc-finding-courses-and-people">Finding courses and people</a></li>
 <li><a href="#assignments-and-quizzes" id="toc-assignments-and-quizzes">Assignments and quizzes</a>
 <ul>
+<li><a href="#looking-inside-a-quiz" id="toc-looking-inside-a-quiz">Looking inside a quiz</a></li>
 <li><a href="#changing-dates-and-settings-writes" id="toc-changing-dates-and-settings-writes">Changing dates and settings
 (writes)</a></li>
 <li><a href="#dates-for-individual-students-writes" id="toc-dates-for-individual-students-writes">Dates for individual
@@ -376,6 +377,7 @@ send</a></li>
 <li><a href="#content-files-pages-and-modules" id="toc-content-files-pages-and-modules">Content: files, pages and
 modules</a>
 <ul>
+<li><a href="#discussions" id="toc-discussions">Discussions</a></li>
 <li><a href="#importing-a-quiz-from-a-qti-file-writes" id="toc-importing-a-quiz-from-a-qti-file-writes">Importing a quiz from a
 QTI file (writes)</a></li>
 </ul></li>
@@ -490,17 +492,36 @@ filters by title:</p>
 <div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">get_course_quizzes</span>(course_id, <span class="at">search_term =</span> <span class="st">&quot;Exam&quot;</span>) <span class="sc">|&gt;</span></span>
 <span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
 <span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="fu">select</span>(id, title, unlock_at, lock_at, time_limit, ip_filter)</span></code></pre></div>
+<div id="looking-inside-a-quiz" class="section level2">
+<h2>Looking inside a quiz</h2>
+<p><code>get_quiz()</code> returns one classic quiz’s settings as a
+list, and <code>get_quiz_questions()</code> returns its questions as a
+data frame. <code>reorder_quiz_items()</code> sets the order of
+questions and question groups.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>midterm_quiz <span class="ot">&lt;-</span> <span class="fu">get_quiz</span>(course_id, <span class="dv">88120</span>)</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>midterm_quiz[<span class="fu">c</span>(<span class="st">&quot;title&quot;</span>, <span class="st">&quot;time_limit&quot;</span>, <span class="st">&quot;allowed_attempts&quot;</span>, <span class="st">&quot;lock_at&quot;</span>)]</span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a></span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>questions <span class="ot">&lt;-</span> <span class="fu">get_quiz_questions</span>(course_id, <span class="dv">88120</span>) <span class="sc">|&gt;</span></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>  <span class="fu">select</span>(id, position, question_name, question_type, points_possible)</span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a></span>
+<span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a><span class="co"># Sort the questions by name   (writes)</span></span>
+<span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a>questions <span class="sc">|&gt;</span></span>
+<span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a>  <span class="fu">arrange</span>(question_name) <span class="sc">|&gt;</span></span>
+<span id="cb12-11"><a href="#cb12-11" tabindex="-1"></a>  <span class="fu">pull</span>(id) <span class="sc">|&gt;</span></span>
+<span id="cb12-12"><a href="#cb12-12" tabindex="-1"></a>  <span class="fu">reorder_quiz_items</span>(course_id, <span class="dv">88120</span>, <span class="at">item_ids =</span> _)</span></code></pre></div>
+</div>
 <div id="changing-dates-and-settings-writes" class="section level2">
 <h2>Changing dates and settings (writes)</h2>
 <p><code>update_assignment()</code> and
 <code>update_quiz_settings()</code> change dates and settings. Times are
 ISO 8601; using UTC (<code>Z</code>) avoids daylight-saving
 surprises.</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a><span class="co"># Open the midterm makeup for one day, 8 a.m. to 6 p.m. Central (UTC-5)</span></span>
-<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a><span class="fu">update_quiz_settings</span>(course_id, <span class="at">quiz_id =</span> <span class="dv">81205</span>,</span>
-<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>                     <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-19T13:00:00Z&quot;</span>,</span>
-<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>                     <span class="at">due_at    =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>,</span>
-<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>                     <span class="at">lock_at   =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="co"># Open the midterm makeup for one day, 8 a.m. to 6 p.m. Central (UTC-5)</span></span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="fu">update_quiz_settings</span>(course_id, <span class="at">quiz_id =</span> <span class="dv">81205</span>,</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>                     <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-19T13:00:00Z&quot;</span>,</span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>                     <span class="at">due_at    =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>,</span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>                     <span class="at">lock_at   =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>)</span></code></pre></div>
 </div>
 <div id="dates-for-individual-students-writes" class="section level2">
 <h2>Dates for individual students (writes)</h2>
@@ -509,17 +530,17 @@ students. Assignment overrides do this, for assignments and for classic
 quizzes (through the quiz’s <code>assignment_id</code>). Dates are ISO
 8601 with a time zone, or <code>POSIXct</code>; rcanvas sends them in
 UTC.</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>ovr <span class="ot">&lt;-</span> <span class="fu">create_assignment_override</span>(</span>
-<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>  course_id, <span class="at">assignment_id =</span> <span class="dv">702115</span>,</span>
-<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>  <span class="at">student_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">5102</span>),</span>
-<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>  <span class="at">title =</span> <span class="st">&quot;Midterm makeup&quot;</span>,</span>
-<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>  <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-19T13:00:00Z&quot;</span>,</span>
-<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a>  <span class="at">due_at    =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>,</span>
-<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a>  <span class="at">lock_at   =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span></span>
-<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a>)</span>
-<span id="cb13-9"><a href="#cb13-9" tabindex="-1"></a></span>
-<span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a><span class="fu">get_assignment_overrides</span>(course_id, <span class="dv">702115</span>) <span class="sc">|&gt;</span></span>
-<span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a>  <span class="fu">select</span>(id, title, student_ids, unlock_at, lock_at)</span></code></pre></div>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>ovr <span class="ot">&lt;-</span> <span class="fu">create_assignment_override</span>(</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>  course_id, <span class="at">assignment_id =</span> <span class="dv">702115</span>,</span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>  <span class="at">student_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">5102</span>),</span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a>  <span class="at">title =</span> <span class="st">&quot;Midterm makeup&quot;</span>,</span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a>  <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-19T13:00:00Z&quot;</span>,</span>
+<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a>  <span class="at">due_at    =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span>,</span>
+<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a>  <span class="at">lock_at   =</span> <span class="st">&quot;2026-10-19T23:00:00Z&quot;</span></span>
+<span id="cb14-8"><a href="#cb14-8" tabindex="-1"></a>)</span>
+<span id="cb14-9"><a href="#cb14-9" tabindex="-1"></a></span>
+<span id="cb14-10"><a href="#cb14-10" tabindex="-1"></a><span class="fu">get_assignment_overrides</span>(course_id, <span class="dv">702115</span>) <span class="sc">|&gt;</span></span>
+<span id="cb14-11"><a href="#cb14-11" tabindex="-1"></a>  <span class="fu">select</span>(id, title, student_ids, unlock_at, lock_at)</span></code></pre></div>
 <pre><code>#&gt; # A tibble: 1 × 5
 #&gt;      id title          student_ids unlock_at            lock_at
 #&gt;   &lt;int&gt; &lt;chr&gt;          &lt;list&gt;      &lt;chr&gt;                &lt;chr&gt;
@@ -529,10 +550,10 @@ becomes the full set, and a date that is not sent stops being
 overridden. <code>update_assignment_override()</code> therefore reads
 the override first and sends its current values merged with your
 changes, so adding a student leaves the dates alone:</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a><span class="fu">update_assignment_override</span>(course_id, <span class="dv">702115</span>, <span class="at">override_id =</span> ovr<span class="sc">$</span>id,</span>
-<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>                           <span class="at">student_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">5102</span>, <span class="dv">5103</span>))</span>
-<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a></span>
-<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a><span class="fu">delete_assignment_override</span>(course_id, <span class="dv">702115</span>, <span class="at">override_id =</span> ovr<span class="sc">$</span>id)</span></code></pre></div>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">update_assignment_override</span>(course_id, <span class="dv">702115</span>, <span class="at">override_id =</span> ovr<span class="sc">$</span>id,</span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>                           <span class="at">student_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">5102</span>, <span class="dv">5103</span>))</span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a></span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a><span class="fu">delete_assignment_override</span>(course_id, <span class="dv">702115</span>, <span class="at">override_id =</span> ovr<span class="sc">$</span>id)</span></code></pre></div>
 <p>After every create and update, rcanvas reads the override back and
 stops with an error if the students or dates Canvas stored differ from
 what was sent.</p>
@@ -542,7 +563,7 @@ what was sent.</p>
 <p>Canvas requires <code>due_at</code> to fall inside the availability
 window. When it does not, <code>update_assignment()</code> reports
 Canvas’s validation message instead of silently succeeding:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">update_assignment</span>(course_id, <span class="dv">702115</span>, <span class="at">lock_at =</span> <span class="st">&quot;2026-10-01T05:00:00Z&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">update_assignment</span>(course_id, <span class="dv">702115</span>, <span class="at">lock_at =</span> <span class="st">&quot;2026-10-01T05:00:00Z&quot;</span>)</span></code></pre></div>
 <pre><code>#&gt; Error: Canvas rejected the update to assignment 702115 in course 41027
 #&gt;   (HTTP 400): Due at must be between availability dates</code></pre>
 </div>
@@ -552,33 +573,45 @@ Canvas’s validation message instead of silently succeeding:</p>
 <p><code>get_course_gradebook()</code> returns one row per student per
 assignment, with scores, submission times and late/missing flags. It
 only reads Canvas.</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id)</span>
-<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a></span>
-<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>grades <span class="sc">|&gt;</span></span>
-<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a>  <span class="fu">group_by</span>(assignment_name) <span class="sc">|&gt;</span></span>
-<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">submitted =</span> <span class="fu">sum</span>(<span class="sc">!</span><span class="fu">is.na</span>(submitted_at)),</span>
-<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a>            <span class="at">median_score =</span> <span class="fu">median</span>(score, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
-<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a>            <span class="at">late =</span> <span class="fu">sum</span>(late, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code></pre></div>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id)</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a></span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a>grades <span class="sc">|&gt;</span></span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a>  <span class="fu">group_by</span>(assignment_name) <span class="sc">|&gt;</span></span>
+<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">submitted =</span> <span class="fu">sum</span>(<span class="sc">!</span><span class="fu">is.na</span>(submitted_at)),</span>
+<span id="cb19-6"><a href="#cb19-6" tabindex="-1"></a>            <span class="at">median_score =</span> <span class="fu">median</span>(score, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb19-7"><a href="#cb19-7" tabindex="-1"></a>            <span class="at">late =</span> <span class="fu">sum</span>(late, <span class="at">na.rm =</span> <span class="cn">TRUE</span>))</span></code></pre></div>
 <p>For a large course, refresh an earlier snapshot incrementally. Only
 submissions that are new or regraded since the last call are
 fetched:</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a><span class="fu">write_rds</span>(grades, <span class="st">&quot;gradebook.rds&quot;</span>)   <span class="co"># keeps the snapshot&#39;s sync attributes</span></span>
-<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a></span>
-<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a><span class="co"># ... later the same week</span></span>
-<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id, <span class="at">previous =</span> <span class="fu">read_rds</span>(<span class="st">&quot;gradebook.rds&quot;</span>))</span></code></pre></div>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a><span class="fu">write_rds</span>(grades, <span class="st">&quot;gradebook.rds&quot;</span>)   <span class="co"># keeps the snapshot&#39;s sync attributes</span></span>
+<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a></span>
+<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a><span class="co"># ... later the same week</span></span>
+<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a>grades <span class="ot">&lt;-</span> <span class="fu">get_course_gradebook</span>(course_id, <span class="at">previous =</span> <span class="fu">read_rds</span>(<span class="st">&quot;gradebook.rds&quot;</span>))</span></code></pre></div>
 <p>Timestamp-based updates cannot see every kind of change (for example
 a submission reset or an enrollment change), so run a full import
 periodically and always before final grading.</p>
+<p><code>get_course_submissions()</code> reads submissions for many
+assignments in one paged request, rather than one request per
+assignment. Filter it by assignment, student, or by what was submitted
+or graded since a given time:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>this_week <span class="ot">&lt;-</span> <span class="fu">get_course_submissions</span>(</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  course_id,</span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>  <span class="at">assignment_ids =</span> <span class="fu">c</span>(<span class="dv">702114</span>, <span class="dv">702115</span>),</span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>  <span class="at">submitted_since =</span> <span class="st">&quot;2026-10-12T05:00:00Z&quot;</span></span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>)</span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a></span>
+<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a>this_week <span class="sc">|&gt;</span></span>
+<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a>  <span class="fu">count</span>(assignment_id, workflow_state)</span></code></pre></div>
 <p>Submissions for a single assignment or quiz come from
 <code>get_submissions()</code>. To work across several courses, map over
 them with purrr:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>midterm <span class="ot">&lt;-</span> <span class="fu">get_submissions</span>(course_id, <span class="st">&quot;assignments&quot;</span>, <span class="dv">702115</span>)</span>
-<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a></span>
-<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a>my_courses <span class="ot">&lt;-</span> <span class="fu">get_course_list</span>() <span class="sc">|&gt;</span> <span class="fu">filter</span>(workflow_state <span class="sc">==</span> <span class="st">&quot;available&quot;</span>)</span>
-<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a>rosters <span class="ot">&lt;-</span> my_courses<span class="sc">$</span>id <span class="sc">|&gt;</span></span>
-<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a>  <span class="fu">set_names</span>() <span class="sc">|&gt;</span></span>
-<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a>  <span class="fu">map</span>(\(id) <span class="fu">get_course_items</span>(id, <span class="st">&quot;enrollments&quot;</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb20-7"><a href="#cb20-7" tabindex="-1"></a>  <span class="fu">list_rbind</span>(<span class="at">names_to =</span> <span class="st">&quot;course_id&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>midterm <span class="ot">&lt;-</span> <span class="fu">get_submissions</span>(course_id, <span class="st">&quot;assignments&quot;</span>, <span class="dv">702115</span>)</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a></span>
+<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a>my_courses <span class="ot">&lt;-</span> <span class="fu">get_course_list</span>() <span class="sc">|&gt;</span> <span class="fu">filter</span>(workflow_state <span class="sc">==</span> <span class="st">&quot;available&quot;</span>)</span>
+<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a>rosters <span class="ot">&lt;-</span> my_courses<span class="sc">$</span>id <span class="sc">|&gt;</span></span>
+<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a>  <span class="fu">set_names</span>() <span class="sc">|&gt;</span></span>
+<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a>  <span class="fu">map</span>(\(id) <span class="fu">get_course_items</span>(id, <span class="st">&quot;enrollments&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb22-7"><a href="#cb22-7" tabindex="-1"></a>  <span class="fu">list_rbind</span>(<span class="at">names_to =</span> <span class="st">&quot;course_id&quot;</span>)</span></code></pre></div>
 </div>
 <div id="writing-grades-back-writes" class="section level1">
 <h1>Writing grades back (writes)</h1>
@@ -587,13 +620,13 @@ Canvas’s bulk endpoint. It sends them in chunks, waits for each
 background job, and then <strong>re-reads the assignment to verify that
 every grade landed</strong> — Canvas can report a bulk job as completed
 while skipping individual students.</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>curved <span class="ot">&lt;-</span> grades <span class="sc">|&gt;</span></span>
-<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  <span class="fu">filter</span>(assignment_id <span class="sc">==</span> <span class="dv">702115</span>, <span class="sc">!</span><span class="fu">is.na</span>(score)) <span class="sc">|&gt;</span></span>
-<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">grade =</span> <span class="fu">pmin</span>(score <span class="sc">+</span> <span class="dv">5</span>, <span class="dv">100</span>))      <span class="co"># a five-point curve, capped at 100</span></span>
-<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a></span>
-<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">update_grades</span>(course_id, <span class="at">assignment_id =</span> <span class="dv">702115</span>,</span>
-<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a>                     <span class="at">user_id =</span> curved<span class="sc">$</span>user_id, <span class="at">grade =</span> curved<span class="sc">$</span>grade)</span>
-<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a>res <span class="sc">|&gt;</span> <span class="fu">count</span>(verified)</span></code></pre></div>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a>curved <span class="ot">&lt;-</span> grades <span class="sc">|&gt;</span></span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a>  <span class="fu">filter</span>(assignment_id <span class="sc">==</span> <span class="dv">702115</span>, <span class="sc">!</span><span class="fu">is.na</span>(score)) <span class="sc">|&gt;</span></span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">grade =</span> <span class="fu">pmin</span>(score <span class="sc">+</span> <span class="dv">5</span>, <span class="dv">100</span>))      <span class="co"># a five-point curve, capped at 100</span></span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a></span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">update_grades</span>(course_id, <span class="at">assignment_id =</span> <span class="dv">702115</span>,</span>
+<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a>                     <span class="at">user_id =</span> curved<span class="sc">$</span>user_id, <span class="at">grade =</span> curved<span class="sc">$</span>grade)</span>
+<span id="cb23-7"><a href="#cb23-7" tabindex="-1"></a>res <span class="sc">|&gt;</span> <span class="fu">count</span>(verified)</span></code></pre></div>
 <pre><code>#&gt; # A tibble: 1 × 2
 #&gt;   verified     n
 #&gt;   &lt;lgl&gt;    &lt;int&gt;
@@ -603,8 +636,8 @@ grades, as you would type them in the gradebook.
 <code>update_grades()</code> never publishes an assignment and never
 releases grades. Under a manual posting policy, release (or re-hide)
 them explicitly for named students:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a><span class="fu">post_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> curved<span class="sc">$</span>user_id)</span>
-<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a><span class="fu">hide_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> <span class="dv">5103</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">post_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> curved<span class="sc">$</span>user_id)</span>
+<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a><span class="fu">hide_grades</span>(course_id, <span class="dv">702115</span>, <span class="at">user_id =</span> <span class="dv">5103</span>)</span></code></pre></div>
 <p>For one-off corrections, <code>grade_submission()</code> grades a
 single student, and <code>comment_submission()</code> adds a comment to
 a submission.</p>
@@ -615,15 +648,15 @@ a submission.</p>
 <h2>Announcements</h2>
 <p>Announcements can be saved as drafts, posted immediately, or
 scheduled:</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">create_announcement</span>(</span>
-<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a>  course_id,</span>
-<span id="cb24-3"><a href="#cb24-3" tabindex="-1"></a>  <span class="at">title   =</span> <span class="st">&quot;Midterm makeup: Monday, October 19&quot;</span>,</span>
-<span id="cb24-4"><a href="#cb24-4" tabindex="-1"></a>  <span class="at">message =</span> <span class="st">&quot;&lt;p&gt;The makeup runs 8 a.m. to 6 p.m. in the Testing Center.&lt;/p&gt;&quot;</span>,</span>
-<span id="cb24-5"><a href="#cb24-5" tabindex="-1"></a>  <span class="at">published =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb24-6"><a href="#cb24-6" tabindex="-1"></a>  <span class="at">delayed_post_at =</span> <span class="st">&quot;2026-10-15T14:00:00Z&quot;</span>   <span class="co"># scheduled</span></span>
-<span id="cb24-7"><a href="#cb24-7" tabindex="-1"></a>)</span>
-<span id="cb24-8"><a href="#cb24-8" tabindex="-1"></a></span>
-<span id="cb24-9"><a href="#cb24-9" tabindex="-1"></a><span class="fu">get_announcements</span>(course_id, <span class="at">start_date =</span> <span class="st">&quot;2026-10-01&quot;</span>)</span></code></pre></div>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a><span class="fu">create_announcement</span>(</span>
+<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a>  course_id,</span>
+<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>  <span class="at">title   =</span> <span class="st">&quot;Midterm makeup: Monday, October 19&quot;</span>,</span>
+<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a>  <span class="at">message =</span> <span class="st">&quot;&lt;p&gt;The makeup runs 8 a.m. to 6 p.m. in the Testing Center.&lt;/p&gt;&quot;</span>,</span>
+<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a>  <span class="at">published =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a>  <span class="at">delayed_post_at =</span> <span class="st">&quot;2026-10-15T14:00:00Z&quot;</span>   <span class="co"># scheduled</span></span>
+<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a>)</span>
+<span id="cb26-8"><a href="#cb26-8" tabindex="-1"></a></span>
+<span id="cb26-9"><a href="#cb26-9" tabindex="-1"></a><span class="fu">get_announcements</span>(course_id, <span class="at">start_date =</span> <span class="st">&quot;2026-10-01&quot;</span>)</span></code></pre></div>
 </div>
 <div id="inbox-messages" class="section level2">
 <h2>Inbox messages</h2>
@@ -636,22 +669,29 @@ been seen to drop a recipient a few seconds after accepting a message.
 rcanvas therefore <strong>verifies</strong> group conversations: it
 re-reads the stored conversation several times, adds back anyone Canvas
 left out, and stops with an error if someone is still missing.</p>
-<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a>conv <span class="ot">&lt;-</span> <span class="fu">create_conversation</span>(</span>
-<span id="cb25-2"><a href="#cb25-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),        <span class="co"># student and TA</span></span>
-<span id="cb25-3"><a href="#cb25-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Your midterm makeup&quot;</span>,</span>
-<span id="cb25-4"><a href="#cb25-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;Hi Sam, the makeup is Monday, October 19. Your TA is copied here.&quot;</span>,</span>
-<span id="cb25-5"><a href="#cb25-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
-<span id="cb25-6"><a href="#cb25-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span></span>
-<span id="cb25-7"><a href="#cb25-7" tabindex="-1"></a>)</span>
-<span id="cb25-8"><a href="#cb25-8" tabindex="-1"></a>conv_id <span class="ot">&lt;-</span> <span class="fu">pluck</span>(conv, <span class="dv">1</span>, <span class="st">&quot;id&quot;</span>)   <span class="co"># the result is always a list of conversations</span></span></code></pre></div>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a>conv <span class="ot">&lt;-</span> <span class="fu">create_conversation</span>(</span>
+<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),        <span class="co"># student and TA</span></span>
+<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Your midterm makeup&quot;</span>,</span>
+<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;Hi Sam, the makeup is Monday, October 19. Your TA is copied here.&quot;</span>,</span>
+<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
+<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span></span>
+<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a>)</span>
+<span id="cb27-8"><a href="#cb27-8" tabindex="-1"></a>conv_id <span class="ot">&lt;-</span> <span class="fu">pluck</span>(conv, <span class="dv">1</span>, <span class="st">&quot;id&quot;</span>)   <span class="co"># the result is always a list of conversations</span></span></code></pre></div>
 <p>Follow up in the same thread, or read your inbox:</p>
-<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;One more detail: bring your student ID.&quot;</span>)</span>
-<span id="cb26-2"><a href="#cb26-2" tabindex="-1"></a></span>
-<span id="cb26-3"><a href="#cb26-3" tabindex="-1"></a>unread <span class="ot">&lt;-</span> <span class="fu">get_conversations</span>(<span class="at">scope =</span> <span class="st">&quot;unread&quot;</span>, <span class="at">course_id =</span> course_id) <span class="sc">|&gt;</span></span>
-<span id="cb26-4"><a href="#cb26-4" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
-<span id="cb26-5"><a href="#cb26-5" tabindex="-1"></a>  <span class="fu">select</span>(id, subject, last_message_at)</span>
-<span id="cb26-6"><a href="#cb26-6" tabindex="-1"></a></span>
-<span id="cb26-7"><a href="#cb26-7" tabindex="-1"></a>thread <span class="ot">&lt;-</span> <span class="fu">get_conversation</span>(unread<span class="sc">$</span>id[<span class="dv">1</span>])   <span class="co"># does not mark it as read</span></span></code></pre></div>
+<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;One more detail: bring your student ID.&quot;</span>)</span>
+<span id="cb28-2"><a href="#cb28-2" tabindex="-1"></a></span>
+<span id="cb28-3"><a href="#cb28-3" tabindex="-1"></a>unread <span class="ot">&lt;-</span> <span class="fu">get_conversations</span>(<span class="at">scope =</span> <span class="st">&quot;unread&quot;</span>, <span class="at">course_id =</span> course_id) <span class="sc">|&gt;</span></span>
+<span id="cb28-4"><a href="#cb28-4" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb28-5"><a href="#cb28-5" tabindex="-1"></a>  <span class="fu">select</span>(id, subject, last_message_at)</span>
+<span id="cb28-6"><a href="#cb28-6" tabindex="-1"></a></span>
+<span id="cb28-7"><a href="#cb28-7" tabindex="-1"></a>thread <span class="ot">&lt;-</span> <span class="fu">get_conversation</span>(unread<span class="sc">$</span>id[<span class="dv">1</span>])   <span class="co"># does not mark it as read</span></span></code></pre></div>
+<p>To add someone to an existing group conversation, for example a TA
+who should have been copied from the start, use
+<code>add_conversation_recipients()</code>.</p>
+<div class="sourceCode" id="cb29"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" tabindex="-1"></a><span class="fu">add_conversation_recipients</span>(conv_id, <span class="at">recipient_ids =</span> <span class="dv">6620</span>)</span>
+<span id="cb29-2"><a href="#cb29-2" tabindex="-1"></a></span>
+<span id="cb29-3"><a href="#cb29-3" tabindex="-1"></a><span class="fu">get_conversation</span>(conv_id)<span class="sc">$</span>participants <span class="sc">|&gt;</span></span>
+<span id="cb29-4"><a href="#cb29-4" tabindex="-1"></a>  <span class="fu">map_chr</span>(<span class="st">&quot;name&quot;</span>)                       <span class="co"># check who is in the thread now</span></span></code></pre></div>
 </div>
 <div id="attachments" class="section level2">
 <h2>Attachments</h2>
@@ -661,19 +701,19 @@ nothing), to your “conversation attachments” folder, which is the only
 place Canvas accepts message attachments from. Canvas silently drops any
 other file and still sends the message, so rcanvas checks the sent
 message and stops with an error if an attachment is missing.</p>
-<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a><span class="fu">create_conversation</span>(</span>
-<span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),</span>
-<span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Exam 2 study guide&quot;</span>,</span>
-<span id="cb27-4"><a href="#cb27-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;The study guide is attached.&quot;</span>,</span>
-<span id="cb27-5"><a href="#cb27-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
-<span id="cb27-6"><a href="#cb27-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb27-7"><a href="#cb27-7" tabindex="-1"></a>  <span class="at">attachments =</span> <span class="st">&quot;exam2-study-guide.pdf&quot;</span></span>
-<span id="cb27-8"><a href="#cb27-8" tabindex="-1"></a>)</span>
-<span id="cb27-9"><a href="#cb27-9" tabindex="-1"></a></span>
-<span id="cb27-10"><a href="#cb27-10" tabindex="-1"></a><span class="co"># Or upload once and reuse the file id</span></span>
-<span id="cb27-11"><a href="#cb27-11" tabindex="-1"></a>guide <span class="ot">&lt;-</span> <span class="fu">upload_conversation_attachment</span>(<span class="st">&quot;exam2-study-guide.pdf&quot;</span>)</span>
-<span id="cb27-12"><a href="#cb27-12" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;Here it is again.&quot;</span>,</span>
-<span id="cb27-13"><a href="#cb27-13" tabindex="-1"></a>                   <span class="at">attachment_ids =</span> guide<span class="sc">$</span>id)</span></code></pre></div>
+<div class="sourceCode" id="cb30"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" tabindex="-1"></a><span class="fu">create_conversation</span>(</span>
+<span id="cb30-2"><a href="#cb30-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),</span>
+<span id="cb30-3"><a href="#cb30-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Exam 2 study guide&quot;</span>,</span>
+<span id="cb30-4"><a href="#cb30-4" tabindex="-1"></a>  <span class="at">body =</span> <span class="st">&quot;The study guide is attached.&quot;</span>,</span>
+<span id="cb30-5"><a href="#cb30-5" tabindex="-1"></a>  <span class="at">course_id =</span> course_id,</span>
+<span id="cb30-6"><a href="#cb30-6" tabindex="-1"></a>  <span class="at">group_conversation =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb30-7"><a href="#cb30-7" tabindex="-1"></a>  <span class="at">attachments =</span> <span class="st">&quot;exam2-study-guide.pdf&quot;</span></span>
+<span id="cb30-8"><a href="#cb30-8" tabindex="-1"></a>)</span>
+<span id="cb30-9"><a href="#cb30-9" tabindex="-1"></a></span>
+<span id="cb30-10"><a href="#cb30-10" tabindex="-1"></a><span class="co"># Or upload once and reuse the file id</span></span>
+<span id="cb30-11"><a href="#cb30-11" tabindex="-1"></a>guide <span class="ot">&lt;-</span> <span class="fu">upload_conversation_attachment</span>(<span class="st">&quot;exam2-study-guide.pdf&quot;</span>)</span>
+<span id="cb30-12"><a href="#cb30-12" tabindex="-1"></a><span class="fu">reply_conversation</span>(conv_id, <span class="at">body =</span> <span class="st">&quot;Here it is again.&quot;</span>,</span>
+<span id="cb30-13"><a href="#cb30-13" tabindex="-1"></a>                   <span class="at">attachment_ids =</span> guide<span class="sc">$</span>id)</span></code></pre></div>
 </div>
 <div id="saving-attachments-students-send" class="section level2">
 <h2>Saving attachments students send</h2>
@@ -682,8 +722,8 @@ Inbox attachments. <code>download_conversation_attachments()</code>
 saves every attachment in a conversation and returns a table of what it
 saved; <code>download_file()</code> saves a single Canvas file, by id or
 from an attachment or submission object.</p>
-<div class="sourceCode" id="cb28"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" tabindex="-1"></a>saved <span class="ot">&lt;-</span> <span class="fu">download_conversation_attachments</span>(thread<span class="sc">$</span>id, <span class="at">dest_dir =</span> <span class="st">&quot;excuses&quot;</span>)</span>
-<span id="cb28-2"><a href="#cb28-2" tabindex="-1"></a>saved <span class="sc">|&gt;</span> <span class="fu">select</span>(author_id, display_name, path)</span></code></pre></div>
+<div class="sourceCode" id="cb31"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" tabindex="-1"></a>saved <span class="ot">&lt;-</span> <span class="fu">download_conversation_attachments</span>(thread<span class="sc">$</span>id, <span class="at">dest_dir =</span> <span class="st">&quot;excuses&quot;</span>)</span>
+<span id="cb31-2"><a href="#cb31-2" tabindex="-1"></a>saved <span class="sc">|&gt;</span> <span class="fu">select</span>(author_id, display_name, path)</span></code></pre></div>
 <pre><code>#&gt; # A tibble: 1 × 3
 #&gt;   author_id display_name    path
 #&gt;       &lt;int&gt; &lt;chr&gt;           &lt;chr&gt;
@@ -698,26 +738,54 @@ or the wrong size, is rejected rather than saved.</p>
 </div>
 <div id="content-files-pages-and-modules" class="section level1">
 <h1>Content: files, pages and modules</h1>
-<div class="sourceCode" id="cb30"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" tabindex="-1"></a><span class="fu">upload_course_file</span>(course_id, <span class="st">&quot;syllabus.pdf&quot;</span>,</span>
-<span id="cb30-2"><a href="#cb30-2" tabindex="-1"></a>                   <span class="at">parent_folder_path =</span> <span class="st">&quot;course documents&quot;</span>)   <span class="co"># writes</span></span>
-<span id="cb30-3"><a href="#cb30-3" tabindex="-1"></a></span>
-<span id="cb30-4"><a href="#cb30-4" tabindex="-1"></a><span class="fu">create_wpage</span>(course_id, <span class="at">title =</span> <span class="st">&quot;Exam study guide&quot;</span>,</span>
-<span id="cb30-5"><a href="#cb30-5" tabindex="-1"></a>             <span class="at">body =</span> <span class="st">&quot;&lt;h2&gt;Topics&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;Sampling&lt;/li&gt;&lt;/ul&gt;&quot;</span>,</span>
-<span id="cb30-6"><a href="#cb30-6" tabindex="-1"></a>             <span class="at">published =</span> <span class="cn">TRUE</span>)                                 <span class="co"># writes</span></span>
-<span id="cb30-7"><a href="#cb30-7" tabindex="-1"></a></span>
-<span id="cb30-8"><a href="#cb30-8" tabindex="-1"></a>modules <span class="ot">&lt;-</span> <span class="fu">get_module_list</span>(course_id)</span></code></pre></div>
+<div class="sourceCode" id="cb33"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" tabindex="-1"></a><span class="fu">upload_course_file</span>(course_id, <span class="st">&quot;syllabus.pdf&quot;</span>,</span>
+<span id="cb33-2"><a href="#cb33-2" tabindex="-1"></a>                   <span class="at">parent_folder_path =</span> <span class="st">&quot;course documents&quot;</span>)   <span class="co"># writes</span></span>
+<span id="cb33-3"><a href="#cb33-3" tabindex="-1"></a></span>
+<span id="cb33-4"><a href="#cb33-4" tabindex="-1"></a><span class="fu">create_wpage</span>(course_id, <span class="at">title =</span> <span class="st">&quot;Exam study guide&quot;</span>,</span>
+<span id="cb33-5"><a href="#cb33-5" tabindex="-1"></a>             <span class="at">body =</span> <span class="st">&quot;&lt;h2&gt;Topics&lt;/h2&gt;&lt;ul&gt;&lt;li&gt;Sampling&lt;/li&gt;&lt;/ul&gt;&quot;</span>,</span>
+<span id="cb33-6"><a href="#cb33-6" tabindex="-1"></a>             <span class="at">published =</span> <span class="cn">TRUE</span>)                                 <span class="co"># writes</span></span>
+<span id="cb33-7"><a href="#cb33-7" tabindex="-1"></a></span>
+<span id="cb33-8"><a href="#cb33-8" tabindex="-1"></a>modules <span class="ot">&lt;-</span> <span class="fu">get_module_list</span>(course_id)</span></code></pre></div>
+<p>To build a module, create it, look up its id, then add items to it.
+Pages are linked by their URL slug; assignments, quizzes, files and
+discussions by id.</p>
+<div class="sourceCode" id="cb34"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" tabindex="-1"></a><span class="fu">create_canvas_module</span>(course_id, <span class="st">&quot;Week 7: Sampling&quot;</span>,</span>
+<span id="cb34-2"><a href="#cb34-2" tabindex="-1"></a>                     <span class="at">unlock_at =</span> <span class="st">&quot;2026-10-05T05:00:00Z&quot;</span>)   <span class="co"># writes</span></span>
+<span id="cb34-3"><a href="#cb34-3" tabindex="-1"></a></span>
+<span id="cb34-4"><a href="#cb34-4" tabindex="-1"></a>week7 <span class="ot">&lt;-</span> <span class="fu">get_module_list</span>(course_id) <span class="sc">|&gt;</span></span>
+<span id="cb34-5"><a href="#cb34-5" tabindex="-1"></a>  <span class="fu">filter</span>(name <span class="sc">==</span> <span class="st">&quot;Week 7: Sampling&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb34-6"><a href="#cb34-6" tabindex="-1"></a>  <span class="fu">pull</span>(id)</span>
+<span id="cb34-7"><a href="#cb34-7" tabindex="-1"></a></span>
+<span id="cb34-8"><a href="#cb34-8" tabindex="-1"></a><span class="fu">create_canvas_module_item</span>(course_id, week7, <span class="at">type =</span> <span class="st">&quot;Page&quot;</span>,</span>
+<span id="cb34-9"><a href="#cb34-9" tabindex="-1"></a>                          <span class="at">page_url =</span> <span class="st">&quot;exam-study-guide&quot;</span>)        <span class="co"># writes</span></span>
+<span id="cb34-10"><a href="#cb34-10" tabindex="-1"></a><span class="fu">create_canvas_module_item</span>(course_id, week7, <span class="at">type =</span> <span class="st">&quot;Assignment&quot;</span>,</span>
+<span id="cb34-11"><a href="#cb34-11" tabindex="-1"></a>                          <span class="at">content_id =</span> <span class="dv">702114</span>)                  <span class="co"># writes</span></span></code></pre></div>
+<div id="discussions" class="section level2">
+<h2>Discussions</h2>
+<p><code>get_discussions_context()</code> lists a course’s (or a
+group’s) discussion topics; <code>get_discussion_id()</code> reads one,
+and <code>update_discussion_id()</code> replaces its prompt.</p>
+<div class="sourceCode" id="cb35"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb35-1"><a href="#cb35-1" tabindex="-1"></a>discussions <span class="ot">&lt;-</span> <span class="fu">get_discussions_context</span>(course_id) <span class="sc">|&gt;</span></span>
+<span id="cb35-2"><a href="#cb35-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb35-3"><a href="#cb35-3" tabindex="-1"></a>  <span class="fu">select</span>(id, title, posted_at, discussion_subentry_count)</span>
+<span id="cb35-4"><a href="#cb35-4" tabindex="-1"></a></span>
+<span id="cb35-5"><a href="#cb35-5" tabindex="-1"></a><span class="fu">get_discussion_id</span>(discussions<span class="sc">$</span>id[<span class="dv">1</span>], course_id)</span>
+<span id="cb35-6"><a href="#cb35-6" tabindex="-1"></a></span>
+<span id="cb35-7"><a href="#cb35-7" tabindex="-1"></a><span class="fu">update_discussion_id</span>(discussions<span class="sc">$</span>id[<span class="dv">1</span>], course_id,</span>
+<span id="cb35-8"><a href="#cb35-8" tabindex="-1"></a>                     <span class="at">message =</span> <span class="st">&quot;&lt;p&gt;Reply to two classmates by Friday.&lt;/p&gt;&quot;</span>)  <span class="co"># writes</span></span></code></pre></div>
+</div>
 <div id="importing-a-quiz-from-a-qti-file-writes" class="section level2">
 <h2>Importing a quiz from a QTI file (writes)</h2>
 <p><code>import_qti_file()</code> imports a local QTI zip, as exported
 by most test-bank tools, into a course. It uploads the file, waits for
 Canvas to finish the import, and returns the migration with any problems
 Canvas reported:</p>
-<div class="sourceCode" id="cb31"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb31-1"><a href="#cb31-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">import_qti_file</span>(course_id, <span class="st">&quot;midterm-bank.zip&quot;</span>,</span>
-<span id="cb31-2"><a href="#cb31-2" tabindex="-1"></a>                       <span class="at">question_bank_name =</span> <span class="st">&quot;Midterm bank&quot;</span>)</span>
-<span id="cb31-3"><a href="#cb31-3" tabindex="-1"></a>res<span class="sc">$</span>workflow_state</span>
-<span id="cb31-4"><a href="#cb31-4" tabindex="-1"></a></span>
-<span id="cb31-5"><a href="#cb31-5" tabindex="-1"></a><span class="co"># Any problems Canvas reported, one row per issue</span></span>
-<span id="cb31-6"><a href="#cb31-6" tabindex="-1"></a>res<span class="sc">$</span>issues <span class="sc">|&gt;</span> <span class="fu">map</span>(\(i) i[<span class="fu">c</span>(<span class="st">&quot;issue_type&quot;</span>, <span class="st">&quot;description&quot;</span>)]) <span class="sc">|&gt;</span> <span class="fu">bind_rows</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb36"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">import_qti_file</span>(course_id, <span class="st">&quot;midterm-bank.zip&quot;</span>,</span>
+<span id="cb36-2"><a href="#cb36-2" tabindex="-1"></a>                       <span class="at">question_bank_name =</span> <span class="st">&quot;Midterm bank&quot;</span>)</span>
+<span id="cb36-3"><a href="#cb36-3" tabindex="-1"></a>res<span class="sc">$</span>workflow_state</span>
+<span id="cb36-4"><a href="#cb36-4" tabindex="-1"></a></span>
+<span id="cb36-5"><a href="#cb36-5" tabindex="-1"></a><span class="co"># Any problems Canvas reported, one row per issue</span></span>
+<span id="cb36-6"><a href="#cb36-6" tabindex="-1"></a>res<span class="sc">$</span>issues <span class="sc">|&gt;</span> <span class="fu">map</span>(\(i) i[<span class="fu">c</span>(<span class="st">&quot;issue_type&quot;</span>, <span class="st">&quot;description&quot;</span>)]) <span class="sc">|&gt;</span> <span class="fu">bind_rows</span>()</span></code></pre></div>
 <pre><code>#&gt; [1] &quot;completed&quot;
 #&gt; # A tibble: 0 × 0</code></pre>
 <p>If Canvas fails the import, or it is still running after
@@ -733,10 +801,10 @@ quiz questions (<code>create_quiz_question()</code>,
 </div>
 <div id="analytics" class="section level1">
 <h1>Analytics</h1>
-<div class="sourceCode" id="cb33"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" tabindex="-1"></a><span class="fu">get_course_analytics_data</span>(course_id, <span class="at">type =</span> <span class="st">&quot;student_summaries&quot;</span>) <span class="sc">|&gt;</span></span>
-<span id="cb33-2"><a href="#cb33-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
-<span id="cb33-3"><a href="#cb33-3" tabindex="-1"></a>  <span class="fu">select</span>(id, page_views, participations) <span class="sc">|&gt;</span></span>
-<span id="cb33-4"><a href="#cb33-4" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(page_views))</span></code></pre></div>
+<div class="sourceCode" id="cb38"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" tabindex="-1"></a><span class="fu">get_course_analytics_data</span>(course_id, <span class="at">type =</span> <span class="st">&quot;student_summaries&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb38-2"><a href="#cb38-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>() <span class="sc">|&gt;</span></span>
+<span id="cb38-3"><a href="#cb38-3" tabindex="-1"></a>  <span class="fu">select</span>(id, page_views, participations) <span class="sc">|&gt;</span></span>
+<span id="cb38-4"><a href="#cb38-4" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(page_views))</span></code></pre></div>
 <p><code>get_user_page_views()</code> returns a user’s page views over a
 time range. Canvas restricts this endpoint to account administrators;
 with an instructor token, rcanvas explains the 403 rather than returning
@@ -746,8 +814,8 @@ an empty result.</p>
 <h1>Anything else: <code>do_query()</code></h1>
 <p>The Canvas API is large. For endpoints without a dedicated function,
 <code>do_query()</code> handles authentication and pagination:</p>
-<div class="sourceCode" id="cb34"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" tabindex="-1"></a>sections <span class="ot">&lt;-</span> <span class="fu">do_query</span>(<span class="fu">c</span>(<span class="st">&quot;courses&quot;</span>, course_id, <span class="st">&quot;sections&quot;</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb34-2"><a href="#cb34-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>()</span></code></pre></div>
+<div class="sourceCode" id="cb39"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" tabindex="-1"></a>sections <span class="ot">&lt;-</span> <span class="fu">do_query</span>(<span class="fu">c</span>(<span class="st">&quot;courses&quot;</span>, course_id, <span class="st">&quot;sections&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb39-2"><a href="#cb39-2" tabindex="-1"></a>  <span class="fu">as_tibble</span>()</span></code></pre></div>
 </div>
 <div id="design-notes" class="section level1">
 <h1>Design notes</h1>
