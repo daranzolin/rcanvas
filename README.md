@@ -8,6 +8,17 @@
 `rcanvas` is a bouquet of functions to query your institution’s instance
 of the [Canvas LMS.](https://www.canvaslms.com)
 
+# Documentation
+
+**[A tour of rcanvas](https://daranzolin.github.io/rcanvas/articles/rcanvas-tour.html)**
+walks through the main features with tidyverse-style examples: finding
+courses and rosters, assignments and quizzes, the gradebook, writing grades
+back with verification, announcements and Inbox messages with attachments,
+and importing QTI quizzes. Also available as a
+[PDF](https://daranzolin.github.io/rcanvas/articles/rcanvas-tour.pdf), and
+in R with `vignette("rcanvas-tour", package = "rcanvas")` when vignettes are
+built at install.
+
 # Installation
 
 `rcanvas` is not on CRAN, but can be installed via:
