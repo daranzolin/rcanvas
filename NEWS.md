@@ -1,5 +1,15 @@
 # rcanvas 0.9.3
 
+* Add `import_qti_file()` to import a local QTI `.zip` into a course: it
+  creates a `qti_converter` content migration (with optional
+  `settings[question_bank_name]`, `settings[question_bank_id]` and
+  `settings[overwrite_quizzes]`), uploads the file to the migration's
+  `pre_attachment` with the same upload steps as
+  `upload_conversation_attachment()`, and by default polls the migration until
+  it completes, fails, or times out. It returns the migration, its final state
+  and its migration issues, and a failure's error lists the issues. It does
+  not guess the id of the imported quiz.
+
 * `create_conversation()` and `reply_conversation()` can attach files:
   `attachments` takes local file paths, which are uploaded before anything is
   sent (a failed upload sends nothing), and `attachment_ids` takes ids of
