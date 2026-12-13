@@ -1,5 +1,15 @@
 # rcanvas 0.9.3
 
+* Add `set_quiz_extensions()` for a classic quiz's per-student extensions:
+  extra attempts, extra minutes per attempt, manual unlock, and a later end
+  for a current timed attempt. One request covers many students; each
+  setting is one value for everyone or one per student. Canvas replaces a
+  student's existing extension values (`extra_attempts = 0` removes extra
+  attempts). By default Canvas's answer is checked against what was sent,
+  and the quiz's submissions are read back to confirm `extra_attempts` and
+  `extra_time` for every student who has a submission record; students
+  without one are reported, not an error.
+
 * `create_conversation()` now spreads its verification reads out, doubling the
   wait each time, instead of reading at fixed 5-second intervals. Canvas has
   dropped a recipient from a group conversation after three reads over 15
