@@ -665,10 +665,12 @@ Setting <code>group_conversation = TRUE</code> puts everyone in one
 thread, which is useful for writing to a student and their teaching
 assistant together.</p>
 <p>Canvas finalizes conversation participants asynchronously and has
-been seen to drop a recipient a few seconds after accepting a message.
+been seen to drop a recipient up to a minute after accepting a message.
 rcanvas therefore <strong>verifies</strong> group conversations: it
-re-reads the stored conversation several times, adds back anyone Canvas
-left out, and stops with an error if someone is still missing.</p>
+re-reads the stored conversation at widening intervals over about 75
+seconds, adds back anyone Canvas left out, and stops with an error if
+someone is still missing. Private messages are checked over a shorter
+window, so bulk sends stay quick.</p>
 <div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a>conv <span class="ot">&lt;-</span> <span class="fu">create_conversation</span>(</span>
 <span id="cb27-2"><a href="#cb27-2" tabindex="-1"></a>  <span class="at">recipient_ids =</span> <span class="fu">c</span>(<span class="dv">5101</span>, <span class="dv">6620</span>),        <span class="co"># student and TA</span></span>
 <span id="cb27-3"><a href="#cb27-3" tabindex="-1"></a>  <span class="at">subject =</span> <span class="st">&quot;Your midterm makeup&quot;</span>,</span>
