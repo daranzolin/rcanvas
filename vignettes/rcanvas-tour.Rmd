@@ -180,6 +180,26 @@ questions |>
   reorder_quiz_items(course_id, 88120, item_ids = _)
 ```
 
+## Extra attempts and extra time  (writes)
+
+`set_quiz_extensions()` gives individual students extra attempts or extra
+minutes on a classic quiz (use the quiz id, not its `assignment_id`).
+`extra_attempts` is added to the quiz's allowed attempts; `extra_time` is
+minutes per attempt. Canvas replaces a student's earlier extension values,
+so `extra_attempts = 0` takes extra attempts away. The result is read back
+from the quiz's submissions.
+
+```{r}
+# A student submitted the one-question-at-a-time midterm by accident:
+# allow one more attempt
+set_quiz_extensions(course_id, quiz_id = 88120, user_ids = 5101,
+                    extra_attempts = 1)
+
+# Accommodations: time and a half on a 60-minute exam
+set_quiz_extensions(course_id, quiz_id = 88120, user_ids = c(5102, 5103),
+                    extra_time = 30)
+```
+
 ## Changing dates and settings  (writes)
 
 `update_assignment()` and `update_quiz_settings()` change dates and settings.
