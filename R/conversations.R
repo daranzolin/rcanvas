@@ -184,15 +184,18 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' reads; if anyone is still missing, an error names the missing ids and the
 #' conversation id. Private conversations cannot be repaired this way; missing
 #' recipients, or any when `repair = FALSE`, produce a warning.
-#' @param verify_delay Seconds to wait before each verification read. Canvas
-#' can finalize participants after the POST returns, so a read made at once
-#' may still list a recipient who is dropped moments later (observed
-#' 2026-12-10). Defaults to 5. Use 0 to read without waiting.
-#' @param verify_reads How many times to re-read the stored conversation,
-#' `verify_delay` seconds apart. A recipient missing on any read counts as
-#' missing. Defaults to 3, so verification takes about
-#' `verify_delay * verify_reads` seconds (15 by default), and twice that after
-#' a repair.
+#' @param verify_delay Seconds to wait before the first verification read;
+#' each later read waits twice as long as the one before. Canvas can finalize
+#' participants after the POST returns, so a read made at once may still list
+#' a recipient who is dropped later: about a minute after sending on
+#' 2026-12-10, and after three reads over 15 seconds had all shown everyone on
+#' 2026-12-13. Defaults to 5. Use 0 to read without waiting.
+#' @param verify_reads How many times to re-read the stored conversation. A
+#' recipient missing on any read counts as missing. Defaults to 4 for a group
+#' conversation, whose reads then span `5 + 10 + 20 + 40 = 75` seconds, and 2
+#' for private conversations (15 seconds), so bulk private messages stay quick.
+#' A repair is verified again with the same schedule. No number of reads can
+#' rule out a later change, so check important conversations again later.
 #' @param attachments Optional paths to local files to attach. Each is uploaded
 #' with [upload_conversation_attachment()] before anything is sent, so a failed
 #' upload sends no message.
@@ -246,7 +249,7 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
                                 verify = TRUE,
                                 repair = TRUE,
                                 verify_delay = 5,
-                                verify_reads = 3,
+                                verify_reads = NULL,
                                 attachments = NULL,
                                 attachment_ids = NULL) {
   if (length(recipient_ids) == 0) {
@@ -264,6 +267,9 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
       is.na(verify_delay) || verify_delay < 0) {
     stop("`verify_delay` must be a single non-negative number of seconds.",
          call. = FALSE)
+  }
+  if (is.null(verify_reads)) {
+    verify_reads <- if (isTRUE(group_conversation)) 4 else 2
   }
   if (!is.numeric(verify_reads) || length(verify_reads) != 1 ||
       is.na(verify_reads) || verify_reads < 1 ||
@@ -326,11 +332,13 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
   # The POST response can list recipients that Canvas did not store, and the
   # stored participants can change shortly after the POST (both observed
   # 2026-12-10), so verify against several delayed reads of each conversation.
-  # Read `verify_reads` times, `verify_delay` seconds apart, stopping at the
-  # first read that is missing anyone.
+  # Read `verify_reads` times, waiting `verify_delay` seconds and doubling the
+  # wait each time, stopping at the first read that is missing anyone. A drop
+  # was seen after three reads over 15 seconds showed everyone (2026-12-13),
+  # so the reads must cover a longer window, not just more of the same one.
   verify_stored <- function() {
     for (i in seq_len(verify_reads)) {
-      if (verify_delay > 0) .rcanvas_sleep(verify_delay)
+      if (verify_delay > 0) .rcanvas_sleep(verify_delay * 2^(i - 1))
       conversations <- purrr::map(conversation_ids, get_conversation,
                                   auto_mark_as_read = FALSE)
       missing <- missing_recipients(conversations, expected)

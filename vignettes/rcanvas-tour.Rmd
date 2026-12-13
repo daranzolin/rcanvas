@@ -371,10 +371,11 @@ get_announcements(course_id, start_date = "2026-10-01")
 writing to a student and their teaching assistant together.
 
 Canvas finalizes conversation participants asynchronously and has been seen to
-drop a recipient a few seconds after accepting a message. rcanvas therefore
-**verifies** group conversations: it re-reads the stored conversation several
-times, adds back anyone Canvas left out, and stops with an error if someone is
-still missing.
+drop a recipient up to a minute after accepting a message. rcanvas therefore
+**verifies** group conversations: it re-reads the stored conversation at
+widening intervals over about 75 seconds, adds back anyone Canvas left out, and
+stops with an error if someone is still missing. Private messages are checked
+over a shorter window, so bulk sends stay quick.
 
 ```{r}
 conv <- create_conversation(

@@ -1,5 +1,21 @@
 # rcanvas 0.9.3
 
+* `create_conversation()` now spreads its verification reads out, doubling the
+  wait each time, instead of reading at fixed 5-second intervals. Canvas has
+  dropped a recipient from a group conversation after three reads over 15
+  seconds all showed everyone (2026-12-13), and about a minute after sending
+  (2026-12-10). Group conversations are now read 4 times by default
+  (5 + 10 + 20 + 40 = 75 seconds); private conversations twice (15 seconds),
+  so bulk private messages stay quick. `verify_reads` defaults to `NULL`,
+  meaning 4 for a group conversation and 2 otherwise.
+* Fix URLs built without a slash after `/api/v1` (for example
+  `.../api/v1courses/...`), which Canvas answers with 404. Affected:
+  `do_query()` with a relative endpoint, `show_wpage_front()`,
+  `duplicate_wpage()`, `get_wpages_list()`, `get_wpage()`, `create_wpage()`,
+  `update_wpage()`, `get_term_course_list()`, `search_courses()`,
+  `get_outcome_results()`, `create_canvas_course()` and
+  `create_course_content_migration()`. They now use `make_canvas_url()`.
+
 * Add `get_assignment_overrides()`, `create_assignment_override()`,
   `update_assignment_override()` and `delete_assignment_override()` for an
   assignment's (or a classic quiz's assignment's) student and section

@@ -15,7 +15,7 @@ create_conversation(
   verify = TRUE,
   repair = TRUE,
   verify_delay = 5,
-  verify_reads = 3,
+  verify_reads = NULL,
   attachments = NULL,
   attachment_ids = NULL
 )
@@ -62,16 +62,19 @@ reads; if anyone is still missing, an error names the missing ids and the
 conversation id. Private conversations cannot be repaired this way; missing
 recipients, or any when \code{repair = FALSE}, produce a warning.}
 
-\item{verify_delay}{Seconds to wait before each verification read. Canvas
-can finalize participants after the POST returns, so a read made at once
-may still list a recipient who is dropped moments later (observed
-2026-12-10). Defaults to 5. Use 0 to read without waiting.}
+\item{verify_delay}{Seconds to wait before the first verification read;
+each later read waits twice as long as the one before. Canvas can finalize
+participants after the POST returns, so a read made at once may still list
+a recipient who is dropped later: about a minute after sending on
+2026-12-10, and after three reads over 15 seconds had all shown everyone on
+2026-12-13. Defaults to 5. Use 0 to read without waiting.}
 
-\item{verify_reads}{How many times to re-read the stored conversation,
-\code{verify_delay} seconds apart. A recipient missing on any read counts as
-missing. Defaults to 3, so verification takes about
-\code{verify_delay * verify_reads} seconds (15 by default), and twice that after
-a repair.}
+\item{verify_reads}{How many times to re-read the stored conversation. A
+recipient missing on any read counts as missing. Defaults to 4 for a group
+conversation, whose reads then span \code{5 + 10 + 20 + 40 = 75} seconds, and 2
+for private conversations (15 seconds), so bulk private messages stay quick.
+A repair is verified again with the same schedule. No number of reads can
+rule out a later change, so check important conversations again later.}
 
 \item{attachments}{Optional paths to local files to attach. Each is uploaded
 with \code{\link[=upload_conversation_attachment]{upload_conversation_attachment()}} before anything is sent, so a failed
