@@ -46,9 +46,9 @@ get_account_course_list <- function(acc_id = NULL, include = NULL) {
 
 get_term_course_list <- function(term_id = NULL, acc_id = NULL, include = NULL) {
   if (!is.null(term_id)) {
-    url <- paste0(canvas_url(), paste("accounts/", acc_id, "/courses?enrollment_term_id=", term_id, sep = "" ))
+    url <- make_canvas_url("accounts", acc_id, paste0("courses?enrollment_term_id=", term_id))
   } else {
-    url <- paste0(canvas_url(), paste("accounts", acc_id, "courses", sep = "/"))
+    url <- make_canvas_url("accounts", acc_id, "courses")
   }
   args <- list(
     per_page = 100,
@@ -143,7 +143,7 @@ get_course_items <- function(course_id, item, include = NULL) {
 #'   \dontrun{search_courses()}
 #'   \dontrun{search_courses(search="big data")}
 search_courses <- function(search=NULL) {
-  url <- paste0(canvas_url(), paste("search", "all_courses", sep = "/"))
+  url <- make_canvas_url("search", "all_courses")
   args = list(per_page=100)
   if (!is.null(search)) args["search"] = search
   resp <- canvas_query(url, args, "GET")
@@ -168,7 +168,7 @@ search_courses <- function(search=NULL) {
 #' @examples
 #' #' get_outcome_results(course_id = 20)
 get_outcome_results <- function(course_id) {
-  url <- paste0(canvas_url(), paste("courses", course_id, "outcome_results", sep = "/"))
+  url <- make_canvas_url("courses", course_id, "outcome_results")
   args <- list(per_page = 100)
   dat <- process_response(url, args)
 
