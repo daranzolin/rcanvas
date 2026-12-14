@@ -163,7 +163,12 @@ update_conversation <- function(conversation_id, workflow_state = NULL,
 #' there is more than one recipient. Use `TRUE` to keep everyone in a single
 #' thread, for example a reply to a student that copies a teaching assistant.
 #' @param force_new Whether to create a new private conversation even when a
-#' conversation with the same recipients already exists.
+#' conversation with the same recipients already exists. Not allowed with
+#' `group_conversation = TRUE`: Canvas then also creates a separate private
+#' conversation for a recipient with the same message, and later removes that
+#' recipient from the group conversation, after verification has passed.
+#' Observed in December 2026 on every such send; group sends without
+#' `force_new` were unaffected.
 #' @param mode Whether Canvas sends a bulk private message synchronously or
 #' asynchronously.
 #' @param verify Whether to confirm that every numeric user id in
@@ -257,6 +262,13 @@ create_conversation <- function(recipient_ids, subject = NULL, body,
   }
   stopifnot(length(body) == 1, length(course_id) <= 1,
             length(group_conversation) == 1, length(force_new) == 1)
+  if (isTRUE(group_conversation) && isTRUE(force_new)) {
+    stop("`force_new = TRUE` cannot be combined with ",
+         "`group_conversation = TRUE`: Canvas then also creates a separate ",
+         "private copy for a recipient and later drops that recipient from ",
+         "the group conversation. Send the group message without `force_new`.",
+         call. = FALSE)
+  }
   if (!is.null(subject) && length(subject) != 1) {
     stop("`subject` must be NULL or a single value.", call. = FALSE)
   }

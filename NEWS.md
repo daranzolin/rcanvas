@@ -1,5 +1,12 @@
 # rcanvas 0.9.3
 
+* `create_conversation()` now refuses `force_new = TRUE` together with
+  `group_conversation = TRUE`, before sending anything. On every such send in
+  December 2026, Canvas also created a separate private conversation for the
+  student with the same message, then removed the student from the group
+  conversation after verification had already passed. Group sends without
+  `force_new` had neither problem.
+
 * Add `set_quiz_extensions()` for a classic quiz's per-student extensions:
   extra attempts, extra minutes per attempt, manual unlock, and a later end
   for a current timed attempt. One request covers many students; each

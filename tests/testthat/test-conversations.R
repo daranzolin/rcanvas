@@ -256,8 +256,7 @@ test_that("create_conversation repairs a recipient the POST response listed but 
 
   expect_message(
     result <- create_conversation(c(17, 18), "Hi", "Hello", course_id = 20,
-                                  group_conversation = TRUE,
-                                  force_new = TRUE),
+                                  group_conversation = TRUE),
     "left recipient\\(s\\) 17 out of conversation 5"
   )
 
@@ -856,4 +855,30 @@ test_that("create_conversation reads private conversations twice by default", {
   expect_silent(create_conversation(17, "Hi", "Hello"))
   expect_length(request$calls, 3)
   expect_identical(request$sleeps, c(5, 10))
+})
+
+
+test_that("create_conversation refuses force_new for a group conversation before sending", {
+  request <- new.env(parent = emptyenv())
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, list(), list()),
+            .package = "rcanvas"))
+  expect_error(
+    create_conversation(c(17, 18), "Hi", "Hello", course_id = 20,
+                        group_conversation = TRUE, force_new = TRUE),
+    "cannot be combined with `group_conversation = TRUE`"
+  )
+  expect_length(request$calls, 0)
+})
+
+test_that("create_conversation still allows force_new for private conversations", {
+  request <- new.env(parent = emptyenv())
+  created <- list(list(id = 5, participants = list(list(id = 60912),
+                                                     list(id = 17))))
+  do.call(local_mocked_bindings,
+          c(mock_conversation_api(request, created, list()),
+            .package = "rcanvas"))
+  create_conversation(17, "Hi", "Hello", force_new = TRUE, verify = FALSE)
+  expect_identical(request$calls[[1]]$type, "POST")
+  expect_true("force_new" %in% names(request$calls[[1]]$args))
 })
