@@ -37,7 +37,12 @@ there is more than one recipient. Use \code{TRUE} to keep everyone in a single
 thread, for example a reply to a student that copies a teaching assistant.}
 
 \item{force_new}{Whether to create a new private conversation even when a
-conversation with the same recipients already exists.}
+conversation with the same recipients already exists. Not allowed with
+\code{group_conversation = TRUE}: Canvas then also creates a separate private
+conversation for a recipient with the same message, and later removes that
+recipient from the group conversation, after verification has passed.
+Observed in December 2026 on every such send; group sends without
+\code{force_new} were unaffected.}
 
 \item{mode}{Whether Canvas sends a bulk private message synchronously or
 asynchronously.}
