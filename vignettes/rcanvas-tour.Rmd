@@ -370,7 +370,8 @@ For one-off corrections, `grade_submission()` grades a single student, and
 
 ## Announcements
 
-Announcements can be saved as drafts, posted immediately, or scheduled:
+Announcements can be posted immediately or scheduled. Canvas has no draft
+announcements, so `published = TRUE` is required:
 
 ```{r}
 create_announcement(

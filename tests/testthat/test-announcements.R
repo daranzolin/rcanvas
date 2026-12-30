@@ -31,7 +31,7 @@ test_that("get_announcements builds a valid request", {
   expect_equal(request$args$end_date, "2026-08-31")
 })
 
-test_that("create_announcement defaults to an unpublished course-wide draft", {
+test_that("create_announcement posts to the whole course when published = TRUE", {
   request <- new.env(parent = emptyenv())
   response <- structure(list(status_code = 201), class = "response")
   local_mocked_bindings(
@@ -48,7 +48,8 @@ test_that("create_announcement defaults to an unpublished course-wide draft", {
     .package = "rcanvas"
   )
 
-  result <- suppressMessages(create_announcement(20, "Welcome", "<p>Hello</p>"))
+  result <- suppressMessages(create_announcement(20, "Welcome", "<p>Hello</p>",
+                                                 published = TRUE))
 
   expect_identical(result, response)
   expect_equal(request$url_parts, list("courses", 20, "discussion_topics"))
@@ -56,11 +57,26 @@ test_that("create_announcement defaults to an unpublished course-wide draft", {
                "https://canvas.example.edu/api/v1/courses/20/discussion_topics")
   expect_equal(request$type, "POST")
   expect_identical(request$args$is_announcement, TRUE)
-  expect_identical(request$args$published, FALSE)
+  expect_identical(request$args$published, TRUE)
   expect_identical(request$args$lock_comment, FALSE)
   sent_args <- purrr::discard(request$args, is.null)
   expect_false("delayed_post_at" %in% names(sent_args))
   expect_false("specific_sections" %in% names(sent_args))
+})
+
+test_that("announcements cannot be drafts, and nothing is sent", {
+  local_mocked_bindings(
+    canvas_query = function(...) stop("a request was made"),
+    .package = "rcanvas"
+  )
+  expect_error(create_announcement(20, "Welcome", "Hello"), "no draft")
+  expect_error(create_announcement(20, "Welcome", "Hello",
+                                   delayed_post_at = "2026-09-25T14:00:00Z"),
+               "no draft")
+  expect_error(create_announcement(20, "Welcome", "Hello", published = NA),
+               "no draft")
+  expect_error(update_announcement(20, 123, published = FALSE),
+               "cannot unpublish")
 })
 
 test_that("create_announcement supports scheduling and sections", {

@@ -40,16 +40,17 @@ get_announcements <- function(course_id, start_date = NULL, end_date = NULL,
 #' Create an announcement
 #'
 #' Canvas announcements are discussion topics with
-#' \code{is_announcement = TRUE}. By default this function creates an
-#' unpublished draft so that it cannot notify a course accidentally. Set
-#' \code{published = TRUE} to post immediately, or combine it with
-#' \code{delayed_post_at} to schedule publication.
+#' \code{is_announcement = TRUE}, but Canvas has no draft announcements: it
+#' rejects one with \code{published = FALSE}. So that a course is not notified
+#' accidentally, this function stops, before sending anything, unless you set
+#' \code{published = TRUE}. That posts immediately; add \code{delayed_post_at}
+#' to schedule the announcement instead.
 #'
 #' @param course_id A valid course id.
 #' @param title Announcement title.
 #' @param message Announcement body as text or HTML.
-#' @param published Whether the announcement is published. Defaults to
-#' \code{FALSE}.
+#' @param published Must be \code{TRUE}, to confirm that the announcement should
+#' be posted or scheduled. The default, \code{FALSE}, is an error.
 #' @param delayed_post_at Optional ISO 8601 timestamp at which Canvas should
 #' publish the announcement.
 #' @param lock_comment Whether participant comments are disabled.
@@ -61,7 +62,8 @@ get_announcements <- function(course_id, start_date = NULL, end_date = NULL,
 #'
 #' @examples
 #' \dontrun{
-#' create_announcement(20, "Welcome", "<p>Welcome to the course.</p>")
+#' create_announcement(20, "Welcome", "<p>Welcome to the course.</p>",
+#'                     published = TRUE)
 #' create_announcement(
 #'   20, "Exam reminder", "<p>Reserve your seat.</p>",
 #'   published = TRUE, delayed_post_at = "2026-09-25T14:00:00Z",
@@ -73,6 +75,11 @@ create_announcement <- function(course_id, title, message, published = FALSE,
                                 lock_comment = FALSE,
                                 specific_sections = NULL) {
   stopifnot(length(course_id) == 1, length(title) == 1, length(message) == 1)
+  if (!isTRUE(published)) {
+    stop("Canvas has no draft announcements, so nothing was sent. Use ",
+         "`published = TRUE` to post now, or add `delayed_post_at` to ",
+         "schedule it.", call. = FALSE)
+  }
 
   url <- make_canvas_url("courses", course_id, "discussion_topics")
   args <- list(
@@ -99,8 +106,9 @@ create_announcement <- function(course_id, title, message, published = FALSE,
 #'
 #' @param announcement_id A valid announcement (discussion topic) id.
 #' @inheritParams create_announcement
-#' @param published Whether to publish the announcement.
-#' \code{NULL} leaves the current value unchanged.
+#' @param published \code{TRUE} publishes the announcement; \code{NULL} leaves
+#' it unchanged. \code{FALSE} is an error, because Canvas cannot unpublish an
+#' announcement.
 #' @param delayed_post_at Optional ISO 8601 publication timestamp.
 #' \code{NULL} leaves it unchanged; an empty string clears it.
 #' @param lock_comment Whether participant comments are disabled.
@@ -123,6 +131,10 @@ update_announcement <- function(course_id, announcement_id, title = NULL,
                                 lock_comment = NULL,
                                 specific_sections = NULL) {
   stopifnot(length(course_id) == 1, length(announcement_id) == 1)
+  if (!is.null(published) && !isTRUE(published)) {
+    stop("Canvas cannot unpublish an announcement, so nothing was sent. Use ",
+         "`delete_announcement()` to remove it.", call. = FALSE)
+  }
 
   args <- list(
     title = title,

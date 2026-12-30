@@ -21,8 +21,8 @@ create_announcement(
 
 \item{message}{Announcement body as text or HTML.}
 
-\item{published}{Whether the announcement is published. Defaults to
-\code{FALSE}.}
+\item{published}{Must be \code{TRUE}, to confirm that the announcement should
+be posted or scheduled. The default, \code{FALSE}, is an error.}
 
 \item{delayed_post_at}{Optional ISO 8601 timestamp at which Canvas should
 publish the announcement.}
@@ -37,14 +37,16 @@ The httr response, invisibly.
 }
 \description{
 Canvas announcements are discussion topics with
-\code{is_announcement = TRUE}. By default this function creates an
-unpublished draft so that it cannot notify a course accidentally. Set
-\code{published = TRUE} to post immediately, or combine it with
-\code{delayed_post_at} to schedule publication.
+\code{is_announcement = TRUE}, but Canvas has no draft announcements: it
+rejects one with \code{published = FALSE}. So that a course is not notified
+accidentally, this function stops, before sending anything, unless you set
+\code{published = TRUE}. That posts immediately; add \code{delayed_post_at}
+to schedule the announcement instead.
 }
 \examples{
 \dontrun{
-create_announcement(20, "Welcome", "<p>Welcome to the course.</p>")
+create_announcement(20, "Welcome", "<p>Welcome to the course.</p>",
+                    published = TRUE)
 create_announcement(
   20, "Exam reminder", "<p>Reserve your seat.</p>",
   published = TRUE, delayed_post_at = "2026-09-25T14:00:00Z",
