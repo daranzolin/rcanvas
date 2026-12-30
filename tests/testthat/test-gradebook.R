@@ -280,3 +280,39 @@ test_that("unpublished assignment inclusion is explicit on full and incremental 
   expect_equal(x$assignment_id, 10)
   expect_error(get_course_gradebook(99, include_unpublished = NA), "TRUE or FALSE")
 })
+
+test_that("a course past its end date still returns its enrolled students", {
+  states <- c("active", "active", "inactive", "active")
+  calls <- list()
+  local_mocked_bindings(
+    canvas_url = function() "https://canvas.example.edu/api/v1",
+    .gradebook_course_items = function(course_id, item, ...) {
+      if (item == "assignments") return(gradebook_metadata_fixture(course_id, item))
+      data.frame(role = "StudentEnrollment",
+                 user.name = c("Student A", "Student B", "Student C", "Test Student"),
+                 user_id = 1:4, grades.final_score = NA, course_id = course_id,
+                 enrollment_state = states)
+    },
+    get_course_submissions = function(course_id, ..., enrollment_state = NULL) {
+      calls[[length(calls) + 1]] <<- list(..., enrollment_state = enrollment_state)
+      x <- submission_fixture(user_id = 1:4, score = 6:9)
+      if (is.null(enrollment_state)) x else x[0, ]
+    }, .package = "rcanvas"
+  )
+  x <- get_course_gradebook(99)
+  expect_equal(x$user_id, 1:2)
+  expect_length(calls, 2)
+  expect_equal(calls[[1]]$enrollment_state, "active")
+
+  # An incremental update keeps its time filters when it asks again.
+  calls <- list()
+  x <- get_course_gradebook(99, previous = cached_gradebook_fixture())
+  expect_equal(x$score[order(x$user_id)], 6:7)
+  expect_length(calls, 4)
+  expect_false(is.null(calls[[2]]$submitted_since))
+  expect_false(is.null(calls[[4]]$graded_since))
+
+  # A concluded course lists students as completed.
+  states <- c("completed", "completed", "inactive", "completed")
+  expect_equal(get_course_gradebook(99)$user_id, 1:2)
+})
