@@ -1,5 +1,10 @@
 # rcanvas 0.9.3
 
+* `get_course_gradebook()` no longer returns an empty gradebook, without an
+  error, once a course's end date has passed. Canvas's filter for active
+  students then matches nobody; the function now asks again without it and
+  keeps the students who are still enrolled. Incremental updates too.
+
 * `create_announcement()` now stops, before sending anything, unless
   `published = TRUE`. Its default, `published = FALSE`, was documented as
   creating a draft, but Canvas has no draft announcements and rejects the

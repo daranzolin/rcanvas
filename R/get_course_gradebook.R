@@ -31,6 +31,9 @@
 #'   imports and a full import before final grading. `refresh_metadata = TRUE`
 #'   updates labels/roster metadata but does not replace full reconciliation.
 #'   Snapshots must belong to the same course and Canvas instance.
+#'
+#'   Only students still enrolled are included. This also works after a course's
+#'   end date, when Canvas's filter for active students no longer matches anyone.
 #' @return A gradebook in long format, with sync and metadata cache attributes.
 #'   API failures raise errors rather than returning a partial gradebook.
 #' @examples
@@ -92,12 +95,10 @@ get_course_gradebook <- function(course_id, progress = FALSE, previous = NULL,
       dplyr::distinct(user_id, .keep_all = TRUE)
   }
   if (is.null(previous)) {
-    submissions <- get_course_submissions(course_id, enrollment_state = "active", progress = progress)
+    submissions <- .gradebook_submissions(course_id, progress = progress)
   } else {
-    submitted <- get_course_submissions(course_id, submitted_since = cutoff,
-                                        enrollment_state = "active", progress = progress)
-    graded <- get_course_submissions(course_id, graded_since = cutoff,
-                                     enrollment_state = "active", progress = progress)
+    submitted <- .gradebook_submissions(course_id, submitted_since = cutoff, progress = progress)
+    graded <- .gradebook_submissions(course_id, graded_since = cutoff, progress = progress)
     updates <- dplyr::bind_rows(submitted, graded) %>%
       dplyr::group_by(assignment_id, user_id) %>%
       dplyr::slice_tail(n = 1) %>% dplyr::ungroup()
@@ -106,8 +107,7 @@ get_course_gradebook <- function(course_id, progress = FALSE, previous = NULL,
     cached_published_ids <- cached_assignments$id[cached_assignments$published %in% TRUE]
     new_ids <- setdiff(published_ids, cached_published_ids)
     if (length(new_ids)) {
-      baseline <- get_course_submissions(course_id, assignment_ids = new_ids,
-                                         enrollment_state = "active", progress = progress)
+      baseline <- .gradebook_submissions(course_id, assignment_ids = new_ids, progress = progress)
       updates <- dplyr::bind_rows(updates, baseline) %>%
         dplyr::group_by(assignment_id, user_id) %>%
         dplyr::slice_tail(n = 1) %>% dplyr::ungroup()
@@ -145,6 +145,26 @@ get_course_gradebook <- function(course_id, progress = FALSE, previous = NULL,
   attr(gradebook, "canvas_assignments") <- course_assignments
   attr(gradebook, "canvas_students") <- students
   gradebook
+}
+
+# Submissions of students who are still enrolled. Once a course's end date passes,
+# Canvas's own "active" filter matches nobody, although the enrollments themselves
+# are still listed as active. So if that filter finds nothing, ask without it and
+# keep the enrolled students here.
+.gradebook_submissions <- function(course_id, ..., progress = FALSE) {
+  submissions <- get_course_submissions(course_id, ..., enrollment_state = "active",
+                                        progress = progress)
+  if (nrow(submissions) > 0) return(submissions)
+  submissions <- get_course_submissions(course_id, ..., progress = progress)
+  if (nrow(submissions) == 0) return(submissions)
+  enrolled <- .gradebook_course_items(course_id, "enrollments") %>%
+    dplyr::filter(role == "StudentEnrollment", user.name != "Test Student")
+  if ("enrollment_state" %in% names(enrolled)) {
+    # A concluded course lists its students as completed instead.
+    state <- if (any(enrolled$enrollment_state %in% "active")) "active" else "completed"
+    enrolled <- enrolled %>% dplyr::filter(enrollment_state %in% state)
+  }
+  submissions %>% dplyr::filter(user_id %in% enrolled$user_id)
 }
 
 # Keep roster/assignment fetching separate from submission pagination.

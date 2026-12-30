@@ -59,6 +59,9 @@ Incremental updates independently request newly submitted and newly
   imports and a full import before final grading. `refresh_metadata = TRUE`
   updates labels/roster metadata but does not replace full reconciliation.
   Snapshots must belong to the same course and Canvas instance.
+
+  Only students still enrolled are included. This also works after a course's
+  end date, when Canvas's filter for active students no longer matches anyone.
 }
 \examples{
 \dontrun{
