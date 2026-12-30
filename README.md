@@ -69,8 +69,7 @@ The following functions are implemented:
   - `create_course_content_migration`: migrate content from one course
     to another
   - `create_course_assignment`: create an assignment within a course
-  - `create_announcement`: Create an announcement as a draft, immediate
-    post, or scheduled post
+  - `create_announcement`: Post an announcement now, or schedule it
   - `delete_announcement`: Delete an announcement
   - `get_announcements`: Get announcements for one or more courses
   - `get_course_analytics_data`: Get course analytics data for a course
@@ -132,8 +131,8 @@ grade_submission(course_id = 27, assignment_id = 2248,
 ### Get announcements and discussions
 get_announcements(course_id = 27) 
 get_announcements(course_id = 27, start_date = "2017-02-01") 
-create_announcement(27, "Welcome", "<p>Welcome to the course.</p>")
-update_announcement(27, 12345, published = TRUE)
+create_announcement(27, "Welcome", "<p>Welcome to the course.</p>", published = TRUE)
+update_announcement(27, 12345, title = "Welcome!")
 delete_announcement(27, 12345)
 get_discussions_context(4371405, object_type = "courses")
 ```

@@ -24,8 +24,9 @@ update_announcement(
 
 \item{message}{Announcement body as text or HTML.}
 
-\item{published}{Whether to publish the announcement.
-\code{NULL} leaves the current value unchanged.}
+\item{published}{\code{TRUE} publishes the announcement; \code{NULL} leaves
+it unchanged. \code{FALSE} is an error, because Canvas cannot unpublish an
+announcement.}
 
 \item{delayed_post_at}{Optional ISO 8601 publication timestamp.
 \code{NULL} leaves it unchanged; an empty string clears it.}

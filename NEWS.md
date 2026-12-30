@@ -1,5 +1,10 @@
 # rcanvas 0.9.3
 
+* `create_announcement()` now stops, before sending anything, unless
+  `published = TRUE`. Its default, `published = FALSE`, was documented as
+  creating a draft, but Canvas has no draft announcements and rejects the
+  request. `update_announcement(published = FALSE)` stops for the same reason.
+
 * `create_conversation()` now refuses `force_new = TRUE` together with
   `group_conversation = TRUE`, before sending anything. On every such send in
   December 2026, Canvas also created a separate private conversation for the
